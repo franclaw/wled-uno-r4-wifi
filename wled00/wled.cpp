@@ -364,6 +364,19 @@ void WLED::disableWatchdog() {
 
 void WLED::setup()
 {
+#if defined(UNO_R4_WIFI_MATRIX)
+  // The RA4M1 samples its MD pin (ESP32 GPIO9) at reset: low selects the ROM
+  // boot/DFU mode, high selects normal flash execution. WLED must drive MD high
+  // and pulse the RA4M1 reset line (ESP32 GPIO4, active low) so the matrix
+  // bridge sketch starts after a cold power-up; otherwise the RA4M1 can sit in
+  // boot mode and the on-board matrix stays dark.
+  pinMode(9, OUTPUT);
+  digitalWrite(9, HIGH);
+  pinMode(4, OUTPUT);
+  digitalWrite(4, LOW);
+  delay(10);
+  digitalWrite(4, HIGH);
+#endif
   #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_DISABLE_BROWNOUT_DET)
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); //disable brownout detection
   #endif

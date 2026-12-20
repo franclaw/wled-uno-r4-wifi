@@ -104,6 +104,13 @@ real RA4M1 sketch that is built with `arduino-cli`.
   segment 0 reports `lc: 17` (`0x01 | 0x10`); the trailing WS2812 segment
   reports `lc: 1`. Palettes remain available because effects still generate
   RGB and the RA4M1 maps each pixel to its brightest channel (red brightness).
+* **Cold boot / RA4M1 reset**: the RA4M1 samples its `MD` pin (ESP32 GPIO9) at
+  reset; low selects ROM boot mode and high selects normal flash execution.
+  WLED's setup drives GPIO9 high and pulses the RA4M1 reset line (GPIO4,
+  active low) before initializing the strip, so the sketch on the RA4M1 starts
+  reliably after a power cycle. GPIO4-9 are reserved for the RA4M1 link in this
+  build. Without this reset sequencing the matrix stayed dark after a cold
+  power-up because WLED left the `MD` line floating.
 
 The full protocol and timing notes are in [docs/HARDWARE.md](docs/HARDWARE.md#on-board-12x8-matrix-bridge).
 
@@ -432,6 +439,10 @@ make restore   # put Arduino's USB-bridge firmware back
   (10 us per LED, ~1040 Hz refresh) and phase-spread sigma-delta grayscale on
   the matrix; Arduino's LED_Matrix library supplies the LED pin table and
   `turnLed()`.
+* **RA4M1 boot handshake:** `UNO_R4_WIFI_MATRIX` in the build flags enables
+  WLED's early boot code in `wled00/wled.cpp`: GPIO9 (RA4M1 `MD`) is driven
+  high and GPIO4 (RA4M1 `RESET`) is pulsed low then high. `PinManager` marks
+  GPIO4-9 unavailable for LED outputs.
 * **Pin map source:** Arduino UNO R4 WiFi schematic **ABX00087** and the
   `arduino/uno-r4-wifi-usb-bridge` firmware sources. Details and caveats are in
   [docs/HARDWARE.md](docs/HARDWARE.md).

@@ -115,12 +115,12 @@ RA4M1 or to the module's flash and not usable by WLED.
 | 1 | 5 | `ESP_IO1` test point, 100k pull-up R56 | - | Not on header |
 | 2 | 6 | NC | - | - |
 | 3 | 7 | NC (JTAG-source strap, floating) | - | - |
-| 4 | 8 | `ESP_IO4` -> level shifter -> RA4M1 RESET | - | Reserved |
+| 4 | 8 | `ESP_IO4` -> level shifter -> RA4M1 RESET | - | Reserved; WLED pulses it low/high at boot to reset the RA4M1 |
 | 5 | 9 | `ESP_IO5` -> RA4M1 `P502_SCI1_RXD` | - | Reserved |
 | 6 | 10 | `ESP_IO6` -> RA4M1 `P501_SCI1_TXD` | - | Reserved |
 | 7 | 11 | `ESP_IO7` -> RA4M1 `P300_SWCLK` | - | Reserved |
 | 8 | 12 | `ESP_IO8` -> RA4M1 `P108_SWDIO` | - | Reserved |
-| 9 | 13 | `ESP_IO9` -> RA4M1 `MD` (boot) | - | Reserved |
+| 9 | 13 | `ESP_IO9` -> RA4M1 `MD` (boot) | - | Reserved; WLED drives it HIGH at boot (normal run mode) |
 | 10-18 | 14-22 | NC | - | - |
 | 19 | 23 | USB D- | - | USB |
 | 20 | 24 | USB D+ | - | USB |
@@ -174,20 +174,24 @@ after wiring, disconnect GPIO0 and retry.
 
 | ESP32-S3 | Direction | RA4M1 signal | Purpose on stock firmware / WLED |
 | --- | --- | --- | --- |
-| GPIO4 | out | `RESET` (level-shifted) | Arduino bridge: reset the RA4M1. WLED: untouched |
-| GPIO5 | in | `P502_SCI1_RXD` | Arduino bridge: SCI1 receive. WLED: untouched |
-| GPIO6 | out | `P501_SCI1_TXD` | Arduino bridge: SCI1 transmit. WLED: untouched |
-| GPIO7 | out | `P300_SWCLK` | Arduino bridge: SWD clock. WLED: untouched |
-| GPIO8 | in/out | `P108_SWDIO` | Arduino bridge: SWD data. WLED: untouched |
-| GPIO9 | out | `MD` | Arduino bridge: RA4M1 boot mode. WLED: untouched |
+| GPIO4 | out | `RESET` (level-shifted, active low) | Arduino bridge: reset the RA4M1. WLED: pulsed low then high at boot to restart the RA4M1 |
+| GPIO5 | in | `P502_SCI1_RXD` | Arduino bridge: SCI1 receive. WLED: untouched, reserved |
+| GPIO6 | out | `P501_SCI1_TXD` | Arduino bridge: SCI1 transmit. WLED: untouched, reserved |
+| GPIO7 | out | `P300_SWCLK` | Arduino bridge: SWD clock. WLED: untouched, reserved |
+| GPIO8 | in/out | `P108_SWDIO` | Arduino bridge: SWD data. WLED: untouched, reserved |
+| GPIO9 | out | `MD` | Arduino bridge: RA4M1 boot mode. WLED: driven HIGH at boot (normal flash execution) |
 | GPIO43 | out | `P110_SCI9_RXD` | UART0 / SCI9 link; **WLED matrix UART1 TX at 500000 baud** |
 | GPIO44 | in | `P109_SCI9_TXD` | UART0 / SCI9 link; **WLED matrix UART1 RX at 500000 baud** |
 
-WLED does not configure GPIO4-9, so the RA4M1's reset/boot/SWD lines are left
-to the board's pull resistors. The RA4M1 keeps running whatever sketch is in
-its flash. The RA4M1 cannot be reprogrammed through USB-C until the Arduino
-bridge firmware is restored; the bridge uses GPIO4/9 (plus the 1200-baud CDC
-touch) to put the RA4M1 into its bootloader.
+WLED leaves GPIO5-8 untouched (PinManager reserves GPIO4-9 for LED outputs),
+but it does drive GPIO9 high and pulse GPIO4 low/high at the very start of
+setup. This matters after a cold power-up: the RA4M1 samples `MD` at reset
+(low = ROM boot/DFU mode, high = normal flash execution), and if GPIO9 were
+left floating the RA4M1 could stay in boot mode and the matrix would stay dark.
+The reset pulse restarts the sketch with `MD` already high. The RA4M1 keeps
+running whatever sketch is in its flash. The RA4M1 cannot be reprogrammed
+through USB-C until the Arduino bridge firmware is restored; the bridge can
+also drive GPIO4/9 to put the RA4M1 into its bootloader for uploads.
 
 ## On-board 12x8 matrix bridge
 
@@ -257,6 +261,17 @@ flicker-fusion frequency.
 * The sketch uses `Serial` (SCI9, P109 TX / P110 RX). It never touches USB:
   the RA4M1's USB peripheral is not started, so the USB mux stays on the
   ESP32-S3.
+
+### Cold boot and RA4M1 reset
+
+The RA4M1 samples its `MD` pin (ESP32 GPIO9 through level shifter U4) at
+reset. Low selects Renesas ROM boot/DFU mode; high selects normal execution
+from flash. WLED configures GPIO9 as an output and drives it high at the start
+of `WLED::setup()`, then pulses GPIO4 (RA4M1 RESET, active low) low for 10 ms
+and high. The RA4M1 therefore restarts in normal mode with the bridge sketch
+already loaded. Before this handshake existed, a cold power cycle left the
+matrix dark while WLED itself kept running; a telemetry build confirmed the
+sketch received frames again immediately after the WLED-triggered reset.
 
 ### Default WLED bus and panel
 

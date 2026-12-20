@@ -216,6 +216,9 @@ bool PinManager::isPinOk(byte gpio, bool output)
     #endif
   #elif defined(CONFIG_IDF_TARGET_ESP32S3)
     // 00 to 18 are for general use. Be careful about straping pins GPIO0 and GPIO3 - these may be pulled-up or pulled-down on your board.
+    #if defined(UNO_R4_WIFI_MATRIX)
+    if (gpio >= 4 && gpio <= 9) return false;     // UNO R4 WiFi: level-shifted RA4M1 RESET/MD/SCI1/SWD lines (GPIO4 and 9 are driven by WLED at boot)
+    #endif
     #if ARDUINO_USB_CDC_ON_BOOT == 1 || ARDUINO_USB_DFU_ON_BOOT == 1
     if (gpio > 18 && gpio < 21) return false;     // 19 + 20 = USB-JTAG. Not recommended for other uses.
     #endif
