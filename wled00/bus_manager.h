@@ -171,7 +171,7 @@ class Bus {
     inline  bool     containsPixel(uint16_t pix) const          { return pix >= _start && pix < _start + _len; }
 
     static inline std::vector<LEDType> getLEDTypes()            { return {{TYPE_NONE, "", PSTR("None")}}; } // not used. just for reference for derived classes
-    static constexpr size_t   getNumberOfPins(uint8_t type)     { return isVirtual(type) ? 4 : isPWM(type) ? numPWMPins(type) : isHub75(type) ? 5 : is2Pin(type) + 1; } // credit @PaoloTK; for HUB75 the 5 slots store config params (panelW, panelH, chain, rows, cols), not GPIO pins
+    static constexpr size_t   getNumberOfPins(uint8_t type)     { return isVirtual(type) ? 4 : isPWM(type) ? numPWMPins(type) : isHub75(type) ? 5 : isUnoR4Matrix(type) ? 2 : is2Pin(type) + 1; } // credit @PaoloTK; for HUB75 the 5 slots store config params (panelW, panelH, chain, rows, cols), not GPIO pins
     static constexpr size_t   getNumberOfChannels(uint8_t type) { return hasWhite(type) + 3*hasRGB(type) + hasCCT(type); }
     static constexpr bool hasRGB(uint8_t type) {
       return !((type >= TYPE_WS2812_1CH && type <= TYPE_WS2812_WWA) || type == TYPE_ANALOG_1CH || type == TYPE_ANALOG_2CH || type == TYPE_ONOFF);
@@ -195,6 +195,7 @@ class Bus {
     static constexpr bool  isPWM(uint8_t type)        { return (type >= TYPE_ANALOG_MIN && type <= TYPE_ANALOG_MAX); }
     static constexpr bool  isVirtual(uint8_t type)    { return (type >= TYPE_VIRTUAL_MIN && type <= TYPE_VIRTUAL_MAX); }
     static constexpr bool  isHub75(uint8_t type)      { return (type >= TYPE_HUB75MATRIX_MIN && type <= TYPE_HUB75MATRIX_MAX); }
+    static constexpr bool  isUnoR4Matrix(uint8_t type){ return type == TYPE_UNO_R4_MATRIX; }
     static constexpr bool  is16bit(uint8_t type)      { return type == TYPE_UCS8903 || type == TYPE_UCS8904 || type == TYPE_SM16825; }
     static constexpr bool  mustRefresh(uint8_t type)  { return type == TYPE_TM1814; }
     static constexpr int   numPWMPins(uint8_t type)   { return (type - 40); }
@@ -301,6 +302,29 @@ class BusDigital : public Bus {
     }
 };
 
+
+// UART bridge bus on the ESP32-S3 that forwards frames to the RA4M1 on the UNO R4 WiFi
+// to drive the on-board 12x8 charlieplexed LED matrix.
+class BusUnoR4Matrix : public Bus {
+  public:
+    BusUnoR4Matrix(const BusConfig &bc);
+    ~BusUnoR4Matrix() { cleanup(); }
+
+    void begin() override;
+    void show() override;
+    void setPixelColor(unsigned pix, uint32_t c) override;
+    uint32_t getPixelColor(unsigned pix) const override;
+    size_t getPins(uint8_t* pinArray = nullptr) const override;
+    size_t getBusSize() const override { return sizeof(BusUnoR4Matrix); }
+    void cleanup();
+
+    static std::vector<LEDType> getLEDTypes();
+
+  private:
+    uint8_t  _pins[2] = {255, 255};       // [0] = ESP32 TX -> RA4M1 RX, [1] = ESP32 RX <- RA4M1 TX
+    bool     _started = false;
+    uint32_t _data[UNO_R4_MATRIX_LEDS];   // raw (gamma-corrected) RGB pixels, brightness applied in show()
+};
 
 class BusPwm : public Bus {
   public:

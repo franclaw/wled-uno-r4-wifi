@@ -86,10 +86,18 @@ def merge_images(source, target, env):
 
     merged_digest = hashlib.sha256(output.read_bytes()).hexdigest()
     ota_digest = hashlib.sha256(ota_output.read_bytes()).hexdigest()
-    (firmware_dir / "SHA256SUMS").write_text(
-        f"{merged_digest}  {output.name}\n{ota_digest}  {ota_output.name}\n",
-        encoding="utf-8",
-    )
+    sums = [
+        f"{merged_digest}  {output.name}",
+        f"{ota_digest}  {ota_output.name}",
+    ]
+    # RA4M1 matrix bridge sketch, if present in firmware/ (built by scripts/build.sh
+    # when arduino-cli and the arduino:renesas_uno core are installed).
+    bridge_output = firmware_dir / "uno_r4_matrix_bridge.bin"
+    if bridge_output.is_file():
+        bridge_digest = hashlib.sha256(bridge_output.read_bytes()).hexdigest()
+        sums.append(f"{bridge_digest}  {bridge_output.name}")
+        print(f"[uno_r4_wifi] RA4M1 bridge:    {bridge_output.relative_to(project_dir)}")
+    (firmware_dir / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
     print(f"[uno_r4_wifi] USB flash image: {output.relative_to(project_dir)}")
     print(f"[uno_r4_wifi] OTA image:       {ota_output.relative_to(project_dir)}")
     print(f"[uno_r4_wifi] SHA-256:         {merged_digest}")

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from uno_r4_wifi_common import (
@@ -25,6 +26,7 @@ from uno_r4_wifi_common import (
     BRIDGE_VID,
     ESP32S3_PID,
     ESP32S3_VID,
+    bridge_ports,
     download_arduino_firmware,
     enter_download_mode,
     flash_image,
@@ -95,9 +97,21 @@ def main() -> int:
 
         flash_image(port, firmware, baud=args.baud, backup=None, verify=True, timeout=args.timeout)
         print()
-        print("Arduino USB-bridge firmware restored.")
-        print("Unplug and replug the UNO R4 WiFi, then it should enumerate as")
-        print("'UNO WiFi R4 CMSIS-DAP' and work with the Arduino IDE again.")
+        print("Arduino USB-bridge firmware restored; waiting for the board to enumerate...")
+        deadline = time.monotonic() + 15.0
+        bridge = None
+        while time.monotonic() < deadline:
+            bridges = bridge_ports()
+            if bridges:
+                bridge = bridges[0]
+                break
+            time.sleep(0.25)
+        if bridge is not None:
+            print(f"Board is running the Arduino bridge: {bridge.describe()}")
+        else:
+            print("The bridge did not enumerate yet. Unplug and replug the UNO R4 WiFi,")
+            print("then it should identify as 'UNO WiFi R4 CMSIS-DAP'.")
+        print("It works with the Arduino IDE again.")
         return 0
     except Exception as exc:
         print(f"\nRestore failed: {exc}")

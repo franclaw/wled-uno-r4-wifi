@@ -392,6 +392,114 @@ void BusDigital::cleanup() {
   PinManager::deallocatePin(_pins[0], PinOwner::BusDigital);
 }
 
+#if defined(ARDUINO_ARCH_ESP32)
+  #define UNO_R4_MATRIX_SERIAL Serial1
+#endif
+
+// Binary link to the RA4M1 matrix bridge sketch:
+//   0xA5 0x5A, 96 brightness bytes (row-major 12x8, top-left first), sum of all preceding bytes (mod 256)
+BusUnoR4Matrix::BusUnoR4Matrix(const BusConfig &bc)
+: Bus(bc.type, bc.start, bc.autoWhite, bc.count, bc.reversed)
+{
+  _hasRgb = true;
+  _hasWhite = false;
+  _hasCCT = false;
+  if (bc.type != TYPE_UNO_R4_MATRIX || bc.count == 0 || bc.count > UNO_R4_MATRIX_LEDS) {
+    DEBUGBUS_PRINTLN(F("Bus: Invalid UNO R4 matrix bus configuration."));
+    return;
+  }
+  // pins[0] = ESP32 TX -> RA4M1 RX, pins[1] = ESP32 RX <- RA4M1 TX
+  if (!PinManager::allocatePin(bc.pins[0], true, PinOwner::BusUnoR4Matrix)) {
+    DEBUGBUS_PRINTLN(F("Bus: UNO R4 matrix TX pin allocation failed."));
+    return;
+  }
+  if (!PinManager::allocatePin(bc.pins[1], false, PinOwner::BusUnoR4Matrix)) {
+    DEBUGBUS_PRINTLN(F("Bus: UNO R4 matrix RX pin allocation failed."));
+    PinManager::deallocatePin(bc.pins[0], PinOwner::BusUnoR4Matrix);
+    return;
+  }
+  _pins[0] = bc.pins[0];
+  _pins[1] = bc.pins[1];
+  memset(_data, 0, sizeof(_data));
+  _valid = true;
+  DEBUGBUS_PRINTF_P(PSTR("Bus: UNO R4 matrix, %u LEDs, TX:%u RX:%u\n"), (unsigned)bc.count, (unsigned)_pins[0], (unsigned)_pins[1]);
+}
+
+void BusUnoR4Matrix::begin() {
+  if (!_valid) return;
+  #if defined(ARDUINO_ARCH_ESP32)
+  UNO_R4_MATRIX_SERIAL.setTxBufferSize((UNO_R4_MATRIX_LEDS + 3) * 2);
+  UNO_R4_MATRIX_SERIAL.begin(UNO_R4_MATRIX_BAUD, SERIAL_8N1, _pins[1], _pins[0]);
+  _started = true;
+  #endif
+}
+
+void BusUnoR4Matrix::show() {
+  if (!_valid) return;
+  #if defined(ARDUINO_ARCH_ESP32)
+  if (!_started) return;
+  uint8_t frame[UNO_R4_MATRIX_LEDS + 3];
+  frame[0] = 0xA5;
+  frame[1] = 0x5A;
+  uint8_t sum = frame[0] + frame[1];
+  for (unsigned i = 0; i < UNO_R4_MATRIX_LEDS; i++) {
+    uint8_t bri = 0;
+    if (i < _len) {
+      // apply bus brightness (same scaling as BusDigital); the matrix is monochrome, use the brightest RGB channel
+      uint32_t c = color_fade(_data[i], _bri, true);
+      uint8_t r = R(c), g = G(c), b = B(c);
+      bri = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+    }
+    frame[2 + i] = bri;
+    sum += bri;
+  }
+  frame[2 + UNO_R4_MATRIX_LEDS] = sum;
+  UNO_R4_MATRIX_SERIAL.write(frame, sizeof(frame));
+  #endif
+}
+
+void BusUnoR4Matrix::setPixelColor(unsigned pix, uint32_t c) {
+  if (!_valid || pix >= _len || pix >= UNO_R4_MATRIX_LEDS) return;
+  _data[pix] = c & 0x00FFFFFFU; // keep raw RGB; brightness and monochrome mapping are applied in show()
+}
+
+uint32_t BusUnoR4Matrix::getPixelColor(unsigned pix) const {
+  if (!_valid || pix >= _len || pix >= UNO_R4_MATRIX_LEDS) return 0;
+  return _data[pix];
+}
+
+size_t BusUnoR4Matrix::getPins(uint8_t* pinArray) const {
+  if (pinArray) {
+    pinArray[0] = _pins[0];
+    pinArray[1] = _pins[1];
+  }
+  return 2;
+}
+
+void BusUnoR4Matrix::cleanup() {
+  if (_started) {
+    #if defined(ARDUINO_ARCH_ESP32)
+    UNO_R4_MATRIX_SERIAL.end();
+    #endif
+    _started = false;
+  }
+  if (_pins[0] != 255) {
+    PinManager::deallocatePin(_pins[0], PinOwner::BusUnoR4Matrix);
+    _pins[0] = 255;
+  }
+  if (_pins[1] != 255) {
+    PinManager::deallocatePin(_pins[1], PinOwner::BusUnoR4Matrix);
+    _pins[1] = 255;
+  }
+  _valid = false;
+}
+
+std::vector<LEDType> BusUnoR4Matrix::getLEDTypes() {
+  return {
+    {TYPE_UNO_R4_MATRIX, "MU", PSTR("UNO R4 12x8 Matrix")},
+  };
+}
+
 
 #ifdef ESP8266
   // 1 MHz clock
@@ -1251,6 +1359,8 @@ size_t BusConfig::memUsage() const {
     mem += sizeof(BusDigital) + PolyBus::memUsage(count + skipAmount, iType);
   } else if (Bus::isOnOff(type)) {
     mem += sizeof(BusOnOff);
+  } else if (Bus::isUnoR4Matrix(type)) {
+    mem += sizeof(BusUnoR4Matrix);
   } else {
     mem += sizeof(BusPwm);
   }
@@ -1270,10 +1380,15 @@ int BusManager::add(const BusConfig &bc, bool placeholder) {
   digital += (Bus::isDigital(bc.type) && !Bus::is2Pin(bc.type));
   analog  += (Bus::isPWM(bc.type) ? Bus::numPWMPins(bc.type) : 0);
   if (digital > WLED_MAX_DIGITAL_CHANNELS || analog > WLED_MAX_ANALOG_CHANNELS) placeholder = true; // TODO: add errorFlag here
+  if (Bus::isUnoR4Matrix(bc.type)) {
+    for (const auto &bus : busses) if (bus->getType() == TYPE_UNO_R4_MATRIX) placeholder = true; // only one on-board matrix link
+  }
   if (placeholder) {
     busses.push_back(make_unique<BusPlaceholder>(bc));
   } else if (Bus::isVirtual(bc.type)) {
     busses.push_back(make_unique<BusNetwork>(bc));
+  } else if (Bus::isUnoR4Matrix(bc.type)) {
+    busses.push_back(make_unique<BusUnoR4Matrix>(bc));
 #ifdef WLED_ENABLE_HUB75MATRIX
   } else if (Bus::isHub75(bc.type)) {
     busses.push_back(make_unique<BusHub75Matrix>(bc));
@@ -1308,6 +1423,7 @@ String BusManager::getLEDTypesJSONString() {
   json += LEDTypesToJson(BusOnOff::getLEDTypes());
   json += LEDTypesToJson(BusPwm::getLEDTypes());
   json += LEDTypesToJson(BusNetwork::getLEDTypes());
+  json += LEDTypesToJson(BusUnoR4Matrix::getLEDTypes());
   //json += LEDTypesToJson(BusVirtual::getLEDTypes());
   #ifdef WLED_ENABLE_HUB75MATRIX
   json += LEDTypesToJson(BusHub75Matrix::getLEDTypes());

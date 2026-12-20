@@ -432,6 +432,35 @@ def backup_path_for(port: str, backup_dir: Path = DEFAULT_BACKUP_DIR) -> Path:
     return backup_dir / f"uno_r4_wifi_esp32s3_{safe}.bin"
 
 
+def reset_usb_jtag(port: str) -> bool:
+    """Reset an ESP32-S3 through its native USB-Serial-JTAG port.
+
+    esptool's ``--after hard_reset`` is a no-op when the flash stub is already
+    running (which is the case for ``verify_flash --before no_reset``), so the
+    chip would stay in the loader instead of booting the new application.
+    Toggling RTS/DTR like esptool's USBJTAGSerialReset does resets it into the
+    application.  Returns False if the port could not be opened.
+    """
+    try:
+        import serial
+    except ImportError as exc:  # pragma: no cover - depends on environment
+        raise RuntimeError(
+            "pyserial was not found. Install the flashing tools with:\n"
+            "    python3 -m pip install -r requirements-flash.txt"
+        ) from exc
+    try:
+        with serial.Serial(port, 115200, timeout=0.1) as con:
+            con.dtr = False
+            con.rts = True   # EN low -> reset
+            time.sleep(0.2)
+            con.rts = False  # EN high -> run
+            time.sleep(0.2)
+    except Exception as exc:
+        print(f"Could not reset {port} through USB-Serial-JTAG: {exc}")
+        return False
+    return True
+
+
 def flash_image(
     port: str,
     firmware: Path,
@@ -524,10 +553,11 @@ def flash_image(
                 pass
             raise
 
-    print()
-    print("Done. WLED should boot on the ESP32-S3.")
-    print("Join the WiFi network 'WLED-AP' (password: wled1234) and open http://4.3.2.1")
-    print("to configure WiFi, LED type, length, and pins.")
+    # Leave the loader and boot the freshly written image.  This has to be an
+    # explicit USB-Serial-JTAG reset: see reset_usb_jtag().
+    print("Resetting the ESP32-S3 into the new firmware...")
+    reset_usb_jtag(port)
+    time.sleep(0.5)
 
 
 def platform_asset_name() -> str:

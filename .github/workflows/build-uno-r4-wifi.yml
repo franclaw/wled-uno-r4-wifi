@@ -47,9 +47,24 @@ jobs:
       - name: Build firmware
         run: pio run -e uno_r4_wifi
 
+      - name: Install arduino-cli
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh -s 1.6.1
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+
+      - name: Install Arduino Renesas core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:renesas_uno@1.6.0
+
+      - name: Build RA4M1 matrix bridge sketch
+        run: |
+          arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi \
+            --output-dir build/matrix-bridge arduino/uno_r4_matrix_bridge
+
       - name: Show artifacts
         run: |
-          ls -la firmware/
+          ls -la firmware/ build/matrix-bridge/
           cat firmware/SHA256SUMS
 
       - name: Upload firmware

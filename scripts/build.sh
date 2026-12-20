@@ -18,10 +18,24 @@ fi
 echo "Building the WLED web UI..."
 npm run build
 
+ARDUINO_CLI="${ARDUINO_CLI:-$(command -v arduino-cli || true)}"
+if [ -n "$ARDUINO_CLI" ] && "$ARDUINO_CLI" core list 2>/dev/null | grep -q "arduino:renesas_uno"; then
+  echo "Building the RA4M1 matrix bridge sketch..."
+  MATRIX_TMP="$(mktemp -d)"
+  trap 'rm -rf "$MATRIX_TMP"' EXIT
+  "$ARDUINO_CLI" compile --fqbn arduino:renesas_uno:unor4wifi --output-dir "$MATRIX_TMP" arduino/uno_r4_matrix_bridge
+  cp "$MATRIX_TMP/uno_r4_matrix_bridge.ino.bin" firmware/uno_r4_matrix_bridge.bin
+else
+  echo "Skipping the RA4M1 matrix bridge build (arduino-cli or arduino:renesas_uno core not found)."
+  echo "Keeping the prebuilt firmware/uno_r4_matrix_bridge.bin."
+fi
+
 echo "Building WLED for the UNO R4 WiFi ESP32-S3..."
 pio run -e uno_r4_wifi
 
 VERSION="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
 echo
 echo "Flashable image: firmware/WLED_${VERSION}_UNO_R4_WiFi.bin"
-echo "Flash it with:   python3 scripts/flash_uno_r4_wifi.py"
+echo "RA4M1 bridge:    firmware/uno_r4_matrix_bridge.bin"
+echo "Flash WLED:      python3 scripts/flash_uno_r4_wifi.py"
+echo "Install RA4M1:   python3 scripts/install_uno_r4_matrix.py"

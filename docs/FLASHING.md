@@ -11,6 +11,13 @@ python3 -m pip install -r requirements-flash.txt
 python3 scripts/flash_uno_r4_wifi.py
 ```
 
+To also drive the on-board 12x8 LED matrix, install the RA4M1 bridge sketch as
+well (one-time setup, needs `arduino-cli` and the `arduino:renesas_uno` core):
+
+```bash
+python3 scripts/install_uno_r4_matrix.py --erase
+```
+
 If that cannot find the board, use the hardware jumper (J6 pin 4 to pin 6),
 plug in USB-C, remove the jumper, and run it again. On macOS, unlock the screen
 first (see [macOS USB accessory protection](#macos-usb-accessory-protection)).
@@ -50,6 +57,14 @@ Building from source additionally needs PlatformIO and Node.js:
 ```bash
 python3 -m pip install --user platformio
 ./scripts/build.sh
+```
+
+The matrix bridge sketch additionally needs `arduino-cli` and the Arduino
+Renesas core (tested with `arduino:renesas_uno` 1.6.0):
+
+```bash
+arduino-cli core update-index
+arduino-cli core install arduino:renesas_uno@1.6.0
 ```
 
 ## Enter download mode
@@ -147,17 +162,124 @@ python3 -m esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX --baud 921600 \
 The merged image contains the bootloader, partition table, `boot_app0`, and WLED,
 so `0x0` is correct for the ESP32-S3. Do not write it at `0x10000`.
 
+> `verify_flash` with `--before no_reset` leaves esptool's stub running, and
+> esptool's `--after hard_reset` does not reset the chip from that state. The
+> project flasher toggles the ESP32-S3 USB-Serial-JTAG RTS/DTR lines explicitly
+> after verification. If you run the manual commands, reset the board yourself
+> (toggle RTS/DTR through USB-Serial-JTAG, or unplug/replug USB-C) after the
+> verify step.
+
+## Install the RA4M1 matrix bridge
+
+The on-board 12x8 LED matrix is wired to the **RA4M1**, not to the ESP32-S3.
+WLED drives it through `arduino/uno_r4_matrix_bridge`, a sketch that runs on
+the RA4M1 and listens on the ESP32-S3 <-> RA4M1 UART link (500000 baud). The
+default WLED configuration includes the matrix bus at start 0 and a 30-LED
+WS2812 strip on GPIO42 after it.
+
+### Automatic (recommended)
+
+```bash
+python3 scripts/install_uno_r4_matrix.py --erase
+```
+
+The script:
+
+1. If no Arduino bridge port (`2341:1002`) is present, restores Arduino's
+   ESP32-S3 USB-bridge firmware with `scripts/restore_arduino_firmware.py` and
+   waits for it to enumerate. This is needed when WLED is already running.
+2. Compiles `arduino/uno_r4_matrix_bridge` with `arduino-cli` for
+   `arduino:renesas_uno:unor4wifi` and uploads it to the RA4M1 through the
+   bridge's USB-CDC port. The bridge's 1200-baud touch resets the RA4M1 into
+   its bootloader and `bossac` writes the sketch.
+3. Flashes `firmware/WLED_16.0.1_UNO_R4_WiFi.bin` back to the ESP32-S3 and
+   resets into WLED.
+
+Options:
+
+* `--erase` erases the ESP32-S3 flash before flashing WLED so the default
+  matrix + strip configuration is regenerated. Use it the first time, or when
+  upgrading from an older WLED build that only had the 30-LED strip. It also
+  wipes WLED WiFi settings; the build's compile-time default (`Duvspot`,
+  credentials in `platformio.ini`) is used again.
+* Without `--erase`, existing WLED settings are kept. Use this to reinstall or
+  update the RA4M1 sketch after the default configuration is already in place.
+* `--skip-wled` leaves Arduino's bridge firmware on the ESP32-S3 instead of
+  reflashing WLED.
+* `--arduino-cli /path/to/arduino-cli` (or the `ARDUINO_CLI` environment
+  variable) selects a specific `arduino-cli` binary.
+
+### Manual equivalent
+
+```bash
+# 1. If WLED is running: restore Arduino's bridge firmware on the ESP32-S3
+python3 scripts/restore_arduino_firmware.py -y
+
+# 2. Compile and upload the sketch to the RA4M1 using the bridge port
+arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi arduino/uno_r4_matrix_bridge
+arduino-cli upload -p /dev/cu.usbmodemXXXX \
+  --fqbn arduino:renesas_uno:unor4wifi arduino/uno_r4_matrix_bridge
+
+# 3. Put WLED back (--erase once to load the default matrix + strip config)
+python3 scripts/flash_uno_r4_wifi.py -y --erase
+```
+
+A prebuilt sketch binary is also in `firmware/uno_r4_matrix_bridge.bin` (built
+for `arduino:renesas_uno:unor4wifi` core 1.6.0).
+
+### Replacing the sketch later / recovery
+
+Once the bridge sketch is on the RA4M1 it does not use USB at all; its
+`Serial` is the link to the ESP32-S3. To upload a new RA4M1 sketch:
+
+1. Restore Arduino's ESP32-S3 bridge firmware (`scripts/restore_arduino_firmware.py`).
+   The board enumerates as `2341:1002` `UNO WiFi R4 CMSIS-DAP` even while the
+   matrix bridge sketch is running on the RA4M1.
+2. Upload with `arduino-cli upload` or the Arduino IDE. The bridge's 1200-baud
+   touch toggles the RA4M1 reset/boot lines, so the RA4M1 bootloader is
+   reachable without pressing any board button. We verified this sequence:
+   restore bridge → upload → flash WLED → repeat.
+3. Flash WLED back if you want WLED running.
+
+To replace the bridge with a normal Arduino sketch (for example one of
+Arduino's LED_Matrix examples), restore the bridge and upload that sketch the
+same way. The restore script touches only the ESP32-S3; there is no RA4M1
+factory-firmware backup made by this project.
+
 ## After flashing
 
-WLED boots and creates an access point:
+With the compile-time defaults in `platformio.ini`, a fresh WLED boot joins
+the **`Duvspot`** WiFi network (the password is `CLIENT_PASS` in
+`platformio.ini`; this repository's prebuilt firmware is built with those
+credentials). The board is then reachable by mDNS at
+**<http://wled-cc41dc.local>** on this board (the name is
+`wled-<last 6 hex of the ESP32-S3 MAC>`, MAC `DC:54:75:CC:41:DC`), or at the
+DHCP address your router assigns.
+
+If `Duvspot` cannot be reached, WLED falls back to its access point after about
+12 seconds:
 
 * SSID: **`WLED-AP`**
 * Password: **`wled1234`**
 * URL: **<http://4.3.2.1>**
 
-Configure your WiFi, then set the LED output in **Config > LED Preferences**.
-The build default is 30 WS2812 RGB pixels on **GPIO42** (J6 pin 1). GPIO41 (J6
-pin 2) is the other clean output.
+The default outputs are:
+
+* Bus 0: `UNO R4 12x8 Matrix` (type 96), 96 LEDs, TX GPIO43 -> RA4M1 RX,
+  RX GPIO44 <- RA4M1 TX
+* Bus 1: 30 WS2812 RGB pixels on **GPIO42** (J6 pin 1)
+* Auto segments enabled: segment 0 is the 2D 12x8 matrix, segment 1 is the
+  trailing 30-LED strip
+
+GPIO41 (J6 pin 2) is the other clean ESP32-S3 output. Everything is editable
+in **Config > LED Preferences** and **Config > 2D Configuration**. A fresh
+flash with `--erase` is needed once when upgrading from the earlier WLED image
+that had only the 30-LED strip.
+
+> **WiFi defaults are compile-time settings.** `CLIENT_SSID` / `CLIENT_PASS`
+> live in `platformio.ini` under `[env:uno_r4_wifi]` (and are embedded in the
+> prebuilt `firmware/*.bin`). Make sure you are comfortable publishing them if
+> you push this repository, or change them to your own values.
 
 ## Updating WLED over WiFi (OTA)
 
@@ -168,7 +290,10 @@ firmware/WLED_16.0.1_UNO_R4_WiFi.ota.bin
 ```
 
 Upload it from WLED's **Security & Updates** page. The 8 MB layout has two 2 MB
-app slots, so OTA works and can be rolled back by flashing the other slot.
+app slots, so OTA works and can be rolled back by flashing the other slot. OTA
+updates only the ESP32-S3 application; the RA4M1 matrix bridge sketch and the
+WLED configuration stay in place, so the matrix keeps working after an OTA
+update.
 
 Do **not** upload `WLED_16.0.1_UNO_R4_WiFi.bin` (the merged image) through the
 OTA page. It starts with a bootloader header and is meant for `esptool` at
@@ -194,7 +319,15 @@ python3 scripts/restore_arduino_firmware.py \
 ```
 
 This restores the full 8 MB image captured by the flasher. It is the most
-faithful restore if you want the exact factory state.
+faithful restore if you want the exact factory state. The backup and the
+automatic restore cover the **ESP32-S3** only; the RA4M1 has a separate flash.
+
+If you installed the matrix bridge sketch, the RA4M1 keeps it after restoring
+the ESP32-S3 bridge. You can then upload any Arduino sketch to the RA4M1
+through the restored bridge (1200-baud touch resets the RA4M1 into its
+bootloader). There is no RA4M1 factory animation backup in this project; upload
+a sketch such as an `Arduino_LED_Matrix` example if you want a different
+matrix demo.
 
 ### Manual official updater
 
@@ -207,8 +340,10 @@ Download `unor4wifi-update-<os>.zip`, extract it, and run `update.command`
 `espflash` to write the bridge firmware. The bundled binaries are x86_64; on
 Apple silicon they run under Rosetta 2.
 
-After restoring, unplug and replug USB-C. The board should enumerate as
-`UNO WiFi R4 CMSIS-DAP` and Arduino IDE uploads work again.
+After restoring, the board enumerates as `UNO WiFi R4 CMSIS-DAP` and Arduino
+IDE uploads work again. The script resets the ESP32-S3 automatically and waits
+for the bridge port; if you used the manual updater, unplug and replug USB-C if
+the bridge does not appear.
 
 ## macOS USB accessory protection
 
@@ -271,12 +406,15 @@ by USB VID/PID, but you can also pass `--port COMx`.
 | `This chip is ESP32, not ESP32-S3` | You selected an unrelated ESP32 board. Nothing was written. Pick the UNO's port. |
 | `Could not open ... Resource temporarily unavailable` | Another serial monitor/flasher has the port. Close it and retry. |
 | `Failed to connect to ESP32-S3` | Try the J6 jumper, a different cable, or lower `--baud 115200`. |
-| Flash succeeds but no `WLED-AP` | Wait 10-15 s, check the serial console, and confirm the app image was used for OTA (not the merged image). |
+| Flash succeeds but the board is not at `wled-cc41dc.local` | Wait 10-15 s for the WiFi join; `Duvspot` must be a 2.4 GHz network reachable by the ESP32-S3. If it cannot connect, WLED opens `WLED-AP` (password `wled1234`, `http://4.3.2.1`). Check `/json/cfg` `nw.ins` and the `CLIENT_SSID`/`CLIENT_PASS` build flags. |
 | Serial shows `ESP-ROM ... rst:0x7 (TG0WDT_SYS_RST)` repeating every ~1.3 s | The bootloader image header is QIO; this board needs **DIO**. Flash the merged image built by `pio-scripts/uno_r4_wifi_merge.py` (it re-merges with `--flash_mode dio`), not `bootloader.bin` directly. |
-| On-board 12x8 matrix stays dark | Expected: it is wired to the RA4M1, not the ESP32-S3. |
-| Arduino IDE cannot upload after flashing WLED | Expected: the USB bridge is replaced. Run the restore script. |
+| On-board 12x8 matrix still shows the factory animation | The RA4M1 still runs its factory sketch. Install `arduino/uno_r4_matrix_bridge` with `scripts/install_uno_r4_matrix.py`. |
+| Matrix stays dark in WLED | Check that bus 0 exists with type `UNO R4 12x8 Matrix` (id 96), 96 LEDs, TX GPIO43, RX GPIO44. If you upgraded from the earlier WLED build without the matrix bus, flash once with `--erase` (or reset WLED settings) to load the default buses. |
+| Matrix bus shows as invalid / LED count wrong | Use exactly 96 LEDs for `UNO R4 12x8 Matrix`; the RA4M1 frame always carries 96 bytes. |
+| `arduino-cli` compile/upload fails | Install the core: `arduino-cli core update-index && arduino-cli core install arduino:renesas_uno@1.6.0`. The upload must go to the **bridge** port (`2341:1002`), not the ESP32-S3 port while WLED is running; `install_uno_r4_matrix.py` handles the bridge restore. |
+| Arduino IDE cannot upload to the RA4M1 after flashing WLED | Expected: the ESP32-S3 USB bridge is replaced. Run the restore script; the RA4M1 bootloader is then reachable through the bridge. |
 | WLED OTA upload fails | Use the `.ota.bin`, not the merged `.bin`. |
-| Want the factory state back | `scripts/restore_arduino_firmware.py` or restore your 8 MB backup. |
+| Want the factory state back | `scripts/restore_arduino_firmware.py` or restore your 8 MB backup. The RA4M1 sketch is separate; upload a stock/Arduino sketch if desired. |
 
 ## Recovery
 
@@ -289,4 +427,7 @@ bad flash or an interrupted write:
 4. Flash the merged WLED image or Arduino's official firmware.
 
 The RA4M1 is a separate MCU with its own flash; it is not erased by any of these
-ESP32-S3 operations.
+ESP32-S3 operations. If you want to change or recover the RA4M1 firmware,
+restore the ESP32-S3 bridge and upload a sketch with `arduino-cli` or the
+Arduino IDE; the bridge's 1200-baud touch resets the RA4M1 into its ROM
+bootloader, so no physical button sequence is required.

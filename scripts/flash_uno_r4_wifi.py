@@ -145,7 +145,9 @@ def main() -> int:
 
     print()
     print("This will replace the ESP32-S3 firmware on the UNO R4 WiFi.")
-    print("The RA4M1 (Arduino sketch MCU) and its flash are not touched.")
+    print("The RA4M1 (Arduino sketch MCU) and its flash are not touched.  The")
+    print("on-board 12x8 matrix needs the RA4M1 bridge sketch from")
+    print("arduino/uno_r4_matrix_bridge (see docs/FLASHING.md).")
     print("Restore the original Arduino USB/WiFi firmware later with:")
     print("    python3 scripts/restore_arduino_firmware.py")
     print()
@@ -171,6 +173,11 @@ def main() -> int:
         print("Use the J6 GPIO0-to-GND jumper and retry, or restore with:")
         print("    python3 scripts/restore_arduino_firmware.py")
         return 1
+
+    print()
+    print("Done. WLED should boot on the ESP32-S3.")
+    print("Default firmware WiFi: 'Duvspot' (set in platformio.ini CLIENT_SSID/CLIENT_PASS).")
+    print("If it cannot connect it opens 'WLED-AP' (password wled1234) at http://4.3.2.1.")
     return 0
 
 

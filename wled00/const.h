@@ -309,7 +309,7 @@ static_assert(WLED_MAX_BUSSES <= 32, "WLED_MAX_BUSSES exceeds hard limit");
 //                                              - 0b011 (dec. 48-63) digital (data + clock / SPI)
 //                                              - 0b100 (dec. 64-79) unused/reserved
 //                                              - 0b101 (dec. 80-95) virtual network busses
-//                                              - 0b110 (dec. 96-111) unused/reserved
+//                                              - 0b110 (dec. 96-111) co-processor (e.g. UNO R4 RA4M1 LED matrix)
 //                                              - 0b111 (dec. 112-127) unused/reserved
 //bit 7 is reserved and set to 0
 
@@ -358,6 +358,19 @@ static_assert(WLED_MAX_BUSSES <= 32, "WLED_MAX_BUSSES exceeds hard limit");
 #define TYPE_HUB75MATRIX_HS      65
 #define TYPE_HUB75MATRIX_QS      66
 #define TYPE_HUB75MATRIX_MAX     71
+
+//Co-processor / matrix types (96-111)
+#define TYPE_UNO_R4_MATRIX       96            // Arduino UNO R4 WiFi 12x8 LED matrix driven by the RA4M1 over UART
+#ifndef UNO_R4_MATRIX_WIDTH
+  #define UNO_R4_MATRIX_WIDTH    12
+#endif
+#ifndef UNO_R4_MATRIX_HEIGHT
+  #define UNO_R4_MATRIX_HEIGHT   8
+#endif
+#define UNO_R4_MATRIX_LEDS       (UNO_R4_MATRIX_WIDTH * UNO_R4_MATRIX_HEIGHT)
+#ifndef UNO_R4_MATRIX_BAUD
+  #define UNO_R4_MATRIX_BAUD     500000        // keep in sync with the RA4M1 sketch
+#endif
 
 //Network types (master broadcast) (80-95)
 #define TYPE_VIRTUAL_MIN         80

@@ -15,26 +15,32 @@ something, those are the authoritative documents.
  USB-C ──► USB mux U2/U6 │  ESP32-S3-MINI-1-N8                      │
            (RA4 P408)    │  8 MB flash, no PSRAM, WiFi/BLE          │
                          │                                          │
-                         │  WLED lives here  ──► GPIO42 ──► LEDs    │
+                         │  WLED lives here ──► GPIO42 ──► WS2812   │
                          │         │                                │
-                         │         │ UART0 / SWD / reset / boot     │
+                         │         │ GPIO43/44 UART1 ⇄ RA4M1 SCI9  │
+                         │         │ (500000 baud, 99-byte frames)  │
                          │         ▼                                │
                          │  Renesas RA4M1 (5 V)                     │
-                         │  Arduino sketch MCU, 12x8 LED matrix     │
+                         │  matrix bridge sketch                    │
+                         │  ──► on-board 12x8 LED matrix            │
                          └──────────────────────────────────────────┘
 ```
 
 * **RA4M1** - the "Arduino" MCU. It runs your sketch, owns the Arduino headers
-  and the on-board 12x8 LED matrix. WLED does **not** run here and does not
-  support it.
+  and the on-board 12x8 LED matrix. WLED does **not** run here. With
+  `arduino/uno_r4_matrix_bridge` installed it acts as the display controller
+  for the on-board matrix.
 * **ESP32-S3-MINI-1-N8** - 8 MB flash, no PSRAM, 2.4 GHz WiFi + BLE. On a
   stock board it runs Arduino's USB-serial/CMSIS-DAP/WiFi bridge firmware. This
   port replaces that firmware with WLED.
 
 The two chips are connected by a small set of signals (UART, SWD, reset, boot
-mode). WLED leaves those signals alone; the RA4M1 keeps running whatever sketch
-was already in its flash, but it can no longer be programmed through the
-ESP32-S3 USB bridge.
+mode). WLED uses only GPIO43/44 as a UART (UART1) to send matrix frames to the
+bridge sketch on the RA4M1; the other RA4M1 control signals are left alone. If
+the RA4M1 still has its factory sketch, it keeps showing the factory animation
+and ignores the frame stream. The RA4M1 can no longer be programmed through the
+ESP32-S3 USB bridge while WLED is installed; restore Arduino's bridge firmware
+first (see [FLASHING.md](FLASHING.md#install-the-ra4m1-matrix-bridge)).
 
 ## ESP32-S3 module
 
@@ -79,11 +85,11 @@ ESP32-S3 GPIOs are exposed.
 
 | Pin | Schematic net | ESP32-S3 | Notes |
 | --- | --- | --- | --- |
-| 1 | `ESP_IO42` | **GPIO42** | Clean GPIO. **Default WLED output.** |
+| 1 | `ESP_IO42` | **GPIO42** | Clean GPIO. **Default WS2812 output** (bus 1, 30 LEDs). |
 | 2 | `ESP_IO41` | **GPIO41** | Clean GPIO. Good second output. |
-| 3 | `ESP_TXD0` | GPIO43 via R17 0R | UART0 TX. Also goes through R47 to RA4M1 `P110_SCI9_RXD`. Usable as an output with caveats (boot logs, RA4M1 RX). |
+| 3 | `ESP_TXD0` | GPIO43 via R17 0R | UART0 TX. Also goes through R47 to RA4M1 `P110_SCI9_RXD`. **Default matrix link**: UART1 TX -> RA4M1 RX. |
 | 4 | `ESP_DOWNLOAD` | GPIO0 | Boot strap. 100k pull-up R58. Hold low at reset for ROM download mode. **Do not use a button or data line that holds it low at boot.** |
-| 5 | `ESP_RXD0` | GPIO44 via R18 0R | UART0 RX. Also goes through R48 to RA4M1 `P109_SCI9_TXD`. **Avoid as LED output** - the RA4M1 can drive this net. |
+| 5 | `ESP_RXD0` | GPIO44 via R18 0R | UART0 RX. Also goes through R48 to RA4M1 `P109_SCI9_TXD`. **Default matrix link**: UART1 RX <- RA4M1 TX. **Do not use as an LED output.** |
 | 6 | `GND` | GND | Common ground. **There is no 5 V or 3.3 V pin on J6.** |
 
 ### Electrical notes
@@ -124,9 +130,9 @@ RA4M1 or to the module's flash and not usable by WLED.
 | 39 | 35 | `ESP_MTCK` test point | - | Not on header |
 | 40 | 36 | `ESP_MTDO` test point | - | Not on header |
 | 41 | 37 | `ESP_IO41` | 2 | **Clean GPIO** |
-| 42 | 38 | `ESP_IO42` | 1 | **Clean GPIO; default output** |
-| 43 | 39 | `U0TXD` -> R17 -> `ESP_TXD0`; R47 -> RA4 `P110_SCI9_RXD` | 3 | Caveats |
-| 44 | 40 | `U0RXD` -> R18 -> `ESP_RXD0`; R48 -> RA4 `P109_SCI9_TXD` | 5 | Avoid |
+| 42 | 38 | `ESP_IO42` | 1 | **Clean GPIO; default WS2812 output** |
+| 43 | 39 | `U0TXD` -> R17 -> `ESP_TXD0`; R47 -> RA4 `P110_SCI9_RXD` | 3 | **Default matrix UART TX** (UART1, 500000 baud); caveats below |
+| 44 | 40 | `U0RXD` -> R18 -> `ESP_RXD0`; R48 -> RA4 `P109_SCI9_TXD` | 5 | **Default matrix UART RX** (UART1, 500000 baud); do not use for LEDs |
 | 45 | 41 | NC (VDD_SPI strap) | - | - |
 | 46 | 44 | NC (ROM-message strap) | - | - |
 | 47 | 27 | NC | - | - |
@@ -139,19 +145,23 @@ the supported wiring.
 
 ### GPIO43 / GPIO44 caveats
 
-GPIO43 and GPIO44 are UART0 and are also the ESP32-S3 <-> RA4M1 SCI9 link:
+GPIO43 and GPIO44 are UART0 and are also the ESP32-S3 <-> RA4M1 SCI9 link. In
+the default WLED configuration they are assigned to the **UNO R4 12x8 Matrix**
+bus (bus 0, type 96) as UART1 TX/RX at 500000 baud:
 
 * GPIO43 (`ESP_TXD0`) is an ESP32-S3 **output** and the RA4M1's
-  `P110_SCI9_RXD` input. Driving it as an LED output is electrically possible,
-  but the ROM bootloader may emit boot logs on UART0 at reset, and the RA4M1
-  will see that data on its RX pin.
+  `P110_SCI9_RXD` input. WLED drives it as UART1 TX to the matrix bridge. If
+  you disable the matrix bus, driving it as an LED output is electrically
+  possible, but the ROM bootloader may emit boot logs on UART0 at reset and the
+  RA4M1 will see that data on its RX pin.
 * GPIO44 (`ESP_RXD0`) is an ESP32-S3 **input** and the RA4M1's
-  `P109_SCI9_TXD` output. If the RA4M1 sketch enables `Serial`, it will drive
-  this net. Driving it from the ESP32-S3 at the same time causes contention.
-  **Do not use GPIO44 for LED data.**
+  `P109_SCI9_TXD` output. If the RA4M1 sketch enables `Serial` (the bridge
+  sketch does), it drives this net. Driving it from the ESP32-S3 at the same
+  time causes contention. **Do not use GPIO44 for LED data.**
 
-If you need a third output, GPIO43 is the least-bad option. GPIO41/42 are the
-two clean choices.
+The matrix bus needs both pins. If you want additional LED outputs, use
+GPIO41/42 (the two clean choices); GPIO43 is the least-bad fallback only if
+the matrix bus is disabled.
 
 ### GPIO0 caveats
 
@@ -160,23 +170,99 @@ pull-up, and the module has a weak pull-up too, but an external button or a
 faulty LED data line can hold it low. If the board always enters download mode
 after wiring, disconnect GPIO0 and retry.
 
-## RA4M1 connections (not used by WLED)
+## RA4M1 connections
 
-| ESP32-S3 | Direction | RA4M1 signal | Purpose on stock firmware |
+| ESP32-S3 | Direction | RA4M1 signal | Purpose on stock firmware / WLED |
 | --- | --- | --- | --- |
-| GPIO4 | out | `RESET` (level-shifted) | Reset the RA4M1 |
-| GPIO5 | in | `P502_SCI1_RXD` | SCI1 receive |
-| GPIO6 | out | `P501_SCI1_TXD` | SCI1 transmit |
-| GPIO7 | out | `P300_SWCLK` | SWD clock |
-| GPIO8 | in/out | `P108_SWDIO` | SWD data |
-| GPIO9 | out | `MD` | RA4M1 boot mode |
-| GPIO43 | out | `P110_SCI9_RXD` | UART0 / SCI9 link |
-| GPIO44 | in | `P109_SCI9_TXD` | UART0 / SCI9 link |
+| GPIO4 | out | `RESET` (level-shifted) | Arduino bridge: reset the RA4M1. WLED: untouched |
+| GPIO5 | in | `P502_SCI1_RXD` | Arduino bridge: SCI1 receive. WLED: untouched |
+| GPIO6 | out | `P501_SCI1_TXD` | Arduino bridge: SCI1 transmit. WLED: untouched |
+| GPIO7 | out | `P300_SWCLK` | Arduino bridge: SWD clock. WLED: untouched |
+| GPIO8 | in/out | `P108_SWDIO` | Arduino bridge: SWD data. WLED: untouched |
+| GPIO9 | out | `MD` | Arduino bridge: RA4M1 boot mode. WLED: untouched |
+| GPIO43 | out | `P110_SCI9_RXD` | UART0 / SCI9 link; **WLED matrix UART1 TX at 500000 baud** |
+| GPIO44 | in | `P109_SCI9_TXD` | UART0 / SCI9 link; **WLED matrix UART1 RX at 500000 baud** |
 
 WLED does not configure GPIO4-9, so the RA4M1's reset/boot/SWD lines are left
-to the board's pull resistors. The RA4M1 continues to run its existing sketch.
-It cannot be reprogrammed through USB-C until the Arduino bridge firmware is
-restored.
+to the board's pull resistors. The RA4M1 keeps running whatever sketch is in
+its flash. The RA4M1 cannot be reprogrammed through USB-C until the Arduino
+bridge firmware is restored; the bridge uses GPIO4/9 (plus the 1200-baud CDC
+touch) to put the RA4M1 into its bootloader.
+
+## On-board 12x8 matrix bridge
+
+The matrix is a 12x8 charlieplexed array driven by 11 RA4M1 GPIOs (Arduino
+pins 28-38: P003, P004, P011, P012, P013, P015, P204, P205, P206, P212, P213).
+The board's `Arduino_LED_Matrix` library documents the wiring; the bridge sketch
+uses its `pins[][]` table and `turnLed()` function directly, but runs its own
+scan timer.
+
+### Protocol
+
+WLED's `BusUnoR4Matrix` sends one frame per `show()` (~42 fps) over UART1
+(GPIO43 TX -> RA4M1 P110 RX, 500000 baud, 8N1). A frame is 99 bytes:
+
+| Offset | Size | Meaning |
+| --- | --- | --- |
+| 0 | 1 | header `0xA5` |
+| 1 | 1 | header `0x5A` |
+| 2 | 96 | monochrome brightness `0..255`, pixel index = `y*12 + x` |
+| 98 | 1 | checksum = `(0xA5 + 0x5A + sum(b[0..95])) & 0xFF` |
+
+* Pixel index is row-major, 12 columns wide, 8 rows high, top-left is index 0.
+  This matches the Arduino LED_Matrix `loadPixels()` / `renderBitmap()` order
+  and WLED's single default 12x8 panel at `(0,0)` with no reverse/vertical/
+  serpentine options, so logical WLED pixel `i` maps 1:1 to matrix LED `i`.
+* WLED computes each byte as the brightest RGB channel after gamma correction
+  and applies the bus brightness with the same `color_fade(..., video=true)`
+  math used by digital buses. The matrix itself is monochrome.
+* The RA4M1 parser is a small state machine: `A5`, `5A`, 96 bytes, checksum;
+  it resynchronises on the checksum byte if it is `A5`. A stalled partial frame
+  is dropped after 20 ms. If no valid frame arrives for 800 ms the matrix is
+  blanked.
+* A frame takes about 99 * 10 / 500000 = 1.98 ms on the wire.
+
+### RA4M1 scan and grayscale
+
+* `FspTimer` periodic interrupt at 10 kHz: one LED slot every 100 us, 96 slots
+  per scan = 9.6 ms per full refresh (~104 Hz per LED; the measured tick rate
+  on the board was about 10.5 kHz).
+* Each slot calls `turnLed(i, on)`. The library's `turnLed()` masks the matrix
+  pins on ports 0/2 and, when on, configures the selected anode/cathode pins as
+  high/low outputs. When off it leaves the matrix un-driven.
+* Sigma-delta dithering: each LED has a 16-bit accumulator. On each slot
+  `acc += brightness`; if `acc >= 255`, `acc -= 255` and the LED is turned on.
+  Over 255 scans this produces the exact average brightness `b/255` using only
+  the 1-bit LED drive.
+* The sketch uses `Serial` (SCI9, P109 TX / P110 RX). It never touches USB:
+  the RA4M1's USB peripheral is not started, so the USB mux stays on the
+  ESP32-S3.
+
+### Default WLED bus and panel
+
+`[env:uno_r4_wifi]` in `platformio.ini` sets:
+
+```
+DATA_PINS=43,44,42
+PIXEL_COUNTS=96,30
+LED_TYPES=TYPE_UNO_R4_MATRIX,TYPE_WS2812_RGB
+CLIENT_SSID='"Duvspot"'
+CLIENT_PASS='"qazqazqa"'
+```
+
+On a fresh config, `cfg.cpp` adds bus 0 (`TYPE_UNO_R4_MATRIX = 96`, 96 LEDs,
+start 0, pins 43/44), bus 1 (`TYPE_WS2812_RGB`, 30 LEDs, start 96, pin 42) and,
+because a matrix bus exists but no `hw.led.matrix` section was stored, a
+default 12x8 panel `(x=0,y=0,w=12,h=8, b=r=v=s=0)`. Auto segments are enabled
+for multi-bus default configs, giving segment 0 (2D 12x8 matrix) and segment 1
+(1D 30-LED strip). The default-bus generator now accumulates `start` offsets so
+the two buses do not overlap.
+
+The WiFi credentials are compile-time defaults baked into the WLED image (and
+into `firmware/*.bin`): the board joins `Duvspot` on first boot and falls back
+to the `WLED-AP` access point (`wled1234`, `http://4.3.2.1`) if it cannot
+connect. Change `CLIENT_SSID`/`CLIENT_PASS` in `platformio.ini` for a different
+network.
 
 ## USB path
 
@@ -190,8 +276,14 @@ With WLED installed, USB-C belongs to the ESP32-S3's native USB-Serial-JTAG:
 * WLED's serial console appears as a USB CDC device.
 * `esptool` can reset the ESP32-S3 into ROM download mode over this port
   (DTR/RTS sequence), so reflashing WLED does not normally need the J6 jumper.
+* After flashing WLED, the flasher resets the chip by toggling USB-Serial-JTAG
+  RTS/DTR explicitly; esptool's `--after hard_reset` is a no-op when its flash
+  stub is already running after a `no_reset` verify.
 * The Arduino bridge's CMSIS-DAP and USB-CDC functions are gone until you
-  restore the official firmware.
+  restore the official firmware. The matrix bridge sketch on the RA4M1 does not
+  use the RA4M1 USB peripheral, so the mux remains on the ESP32-S3. To upload a
+  new RA4M1 sketch, restore the bridge firmware first (which also makes the
+  bridge's 1200-baud touch reset the RA4M1 into its bootloader).
 
 ## Flash layout
 
@@ -206,15 +298,23 @@ With WLED installed, USB-C belongs to the ESP32-S3's native USB-Serial-JTAG:
 | `0x210000` | 2 MB | app1 (OTA slot) |
 | `0x410000` | ~3.9 MB | SPIFFS (presets, config, web assets) |
 
-The current WLED application is about 1.19 MB, so both OTA slots are usable.
-The USB image is merged at `0x0`; the OTA image is the application-only image
-and belongs at `0x10000` (WLED's update page handles that for you).
+The current WLED application is about 1.20 MB, so both OTA slots are usable.
+The merged USB image is 1,267,296 bytes; the OTA image is the application-only
+image and belongs at `0x10000` (WLED's update page handles that for you).
+
+The RA4M1's own flash is separate (256 KB application flash, 32 KB RAM on the
+RA4M1). The matrix bridge sketch uses about 54 KB of program storage and 7 KB
+of RAM, and is uploaded through the ESP32-S3 Arduino bridge, not through
+`esptool`.
 
 ## References
 
 * Arduino UNO R4 WiFi schematic **ABX00087** (PDF in Arduino's documentation).
 * Arduino `uno-r4-wifi-usb-bridge`:
   <https://github.com/arduino/uno-r4-wifi-usb-bridge>
+* Arduino `Arduino_LED_Matrix` library (pin table and `turnLed()`), part of the
+  `arduino:renesas_uno` core:
+  `libraries/Arduino_LED_Matrix/src/Arduino_LED_Matrix.h`
 * Arduino support: *Restore the USB connectivity firmware on UNO R4 WiFi with
   espflash*.
 * WLED: <https://github.com/wled/WLED>

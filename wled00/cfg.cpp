@@ -270,6 +270,7 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
                   "The default pin list defined in DATA_PINS does not match the pin requirements for the default buses defined in LED_TYPES");
 
     unsigned pinsIndex = 0;
+    unsigned start = 0; // accumulate bus start offsets (multiple default buses must not overlap)
     for (unsigned i = 0; i < WLED_MAX_BUSSES; i++) {
       uint8_t defPin[OUTPUT_MAX_PINS];
       // if we have less types than requested outputs and they do not align, use last known type to set current type
@@ -329,13 +330,32 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
 
       // if we have less counts than pins and they do not align, use last known count to set current count
       unsigned count = defCounts[(i < defNumCounts) ? i : defNumCounts -1];
-      unsigned start = 0;
       // analog always has length 1
       if (Bus::isPWM(dataType) || Bus::isOnOff(dataType)) count = 1;
       busConfigs.emplace_back(dataType, defPin, start, count, DEFAULT_LED_COLOR_ORDER, false, 0, RGBW_MODE_MANUAL_ONLY, 0, LED_MILLIAMPS_DEFAULT, ABL_MILLIAMPS_DEFAULT, 0); // driver=0 (RMT default)
+      start += count;
       doInitBusses = true;  // finalization done in beginStrip()
     }
+    if (busConfigs.size() > 1) strip.autoSegments = true; // one segment per bus (on-board matrix + any default strip)
   }
+  #ifndef WLED_DISABLE_2D
+  // The UNO R4 WiFi matrix bus drives the on-board 12x8 LED matrix: enable 2D with
+  // the default panel even if the config has no matrix section yet (fresh install,
+  // or a config saved before the matrix bridge existed).
+  if (!strip.isMatrix) {
+    for (const BusConfig &bc : busConfigs) {
+      if (bc.type == TYPE_UNO_R4_MATRIX) {
+        strip.isMatrix = true;
+        strip.panel.clear();
+        WS2812FX::Panel pnl;
+        pnl.width  = UNO_R4_MATRIX_WIDTH;
+        pnl.height = UNO_R4_MATRIX_HEIGHT;
+        strip.panel.push_back(pnl);
+        break;
+      }
+    }
+  }
+  #endif
   if (hw_led["rev"] && BusManager::getNumBusses()) BusManager::getBus(0)->setReversed(true); //set 0.11 global reversed setting for first bus
 
   // read color order map configuration
