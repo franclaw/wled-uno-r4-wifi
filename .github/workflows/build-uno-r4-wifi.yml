@@ -1,0 +1,70 @@
+name: Build UNO R4 WiFi firmware
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: WLED for ESP32-S3 (UNO R4 WiFi)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'boards/arduino_uno_r4_wifi.json') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      - name: Build web UI
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Build firmware
+        run: pio run -e uno_r4_wifi
+
+      - name: Show artifacts
+        run: |
+          ls -la firmware/
+          cat firmware/SHA256SUMS
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: wled-uno-r4-wifi
+          path: |
+            firmware/*.bin
+            firmware/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            firmware/*.bin
+            firmware/SHA256SUMS

@@ -24,6 +24,10 @@ wled-update.sh
 /node_modules/
 /logs/
 
+# Local factory-flash backups captured by scripts/flash_uno_r4_wifi.py
+/backups/
+*.bin.tmp
+
 /wled00/extLibs
 /wled00/LittleFS
 /wled00/my_config.h

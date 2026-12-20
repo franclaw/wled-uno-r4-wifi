@@ -1,103 +1,260 @@
-<p align="center">
-  <img src="/images/wled_logo_akemi.png">
-  <a href="https://github.com/wled-dev/WLED/releases"><img src="https://img.shields.io/github/release/wled-dev/WLED.svg?style=flat-square"></a>
-  <a href="https://raw.githubusercontent.com/wled-dev/WLED/main/LICENSE"><img src="https://img.shields.io/github/license/wled-dev/wled?color=blue&style=flat-square"></a>
-  <a href="https://wled.discourse.group"><img src="https://img.shields.io/discourse/topics?colorB=blue&label=forum&server=https%3A%2F%2Fwled.discourse.group%2F&style=flat-square"></a>
-  <a href="https://discord.gg/QAh7wJHrRM"><img src="https://img.shields.io/discord/473448917040758787.svg?colorB=blue&label=discord&style=flat-square"></a>
-  <a href="https://kno.wled.ge"><img src="https://img.shields.io/badge/quick_start-wiki-blue.svg?style=flat-square"></a>
-  <a href="https://github.com/Aircoookie/WLED-App"><img src="https://img.shields.io/badge/app-wled-blue.svg?style=flat-square"></a>
-  <a href="https://gitpod.io/#https://github.com/wled-dev/WLED"><img src="https://img.shields.io/badge/Gitpod-ready--to--code-blue?style=flat-square&logo=gitpod"></a>
-</p>
+# WLED on the Arduino UNO R4 WiFi
 
-# Welcome to WLED! ✨
+**WLED 16.0.1 running on the ESP32-S3 co-processor inside the Arduino UNO R4 WiFi.**
 
-A fast and feature-rich firmware for ESP32 microcontrollers to control addressable LEDs — from simple strips to large 2D matrices and HUB75 panels.
+[![Build firmware](https://github.com/franclaw/wled-uno-r4-wifi/actions/workflows/build-uno-r4-wifi.yml/badge.svg)](https://github.com/franclaw/wled-uno-r4-wifi/actions/workflows/build-uno-r4-wifi.yml)
 
-Originally created by [Aircoookie](https://github.com/Aircoookie), now maintained by a community of contributors.
+The UNO R4 WiFi is two computers on one board: a Renesas RA4M1 (the Arduino
+sketch MCU) and an **ESP32-S3-MINI-1-N8** (8 MB flash, no PSRAM) that Arduino
+uses as a USB-serial/WiFi bridge. This project replaces the firmware on the
+**ESP32-S3** with WLED, giving you WLED's WiFi web UI, effects, presets, API,
+and addressable-LED output on a board you may already have on your desk.
 
-## ⚙️ Features
+This is a real port, not a simulation: WLED is compiled for the exact module,
+with a custom PlatformIO board definition, an 8 MB partition layout, a merged
+USB-flash image, one-command flashing, a factory backup, and a restore path.
 
-### Effects & Visuals
-- [**200+ built-in effects**](https://kno.wled.ge/features/effects/) including classic animations, audio-reactive, and 2D/matrix effects
-- [50+ color palettes](https://kno.wled.ge/features/palettes/) plus a built-in **custom palette editor** (PixelForge)
-- [**2D LED matrix support**](https://kno.wled.ge/advanced/mapping/) with dedicated 2D effects and flexible panel mapping
-- [**HUB75 RGB matrix panel support**](https://kno.wled.ge/advanced/HUB75/) (ESP32)
-- [**AudioReactive**](https://kno.wled.ge/advanced/audio-reactive/) effects — included by default, responding to sound via microphone, line-in, or network audio source
-- Effect blending for smooth transitions between animations
-- Antialiased drawing functions for smooth graphics
+> [!WARNING]
+> Flashing this **replaces Arduino's ESP32-S3 USB-bridge firmware**. While WLED
+> is installed:
+>
+> * Arduino IDE uploads to the RA4M1 do **not** work over USB-C.
+> * The on-board 12x8 LED matrix is **not** controlled by WLED (it is wired to
+>   the RA4M1, not the ESP32-S3).
+> * Only the ESP32-S3 pins exposed on the 6-pin **J6 ESP header** can drive
+>   LEDs. The Arduino headers are RA4M1 pins.
+>
+> The RA4M1 itself is not modified or erased, and the official Arduino
+> USB/WiFi firmware can be restored at any time with
+> `scripts/restore_arduino_firmware.py`.
 
-### Segments & Control
-- [**Segments**](https://kno.wled.ge/features/segments/) — apply different effects, colors and palettes to independent parts of your LED setup simultaneously
-- Up to **250 presets** to save and recall colors, effects and segment configurations — supports [playlists](https://kno.wled.ge/features/presets/) for automated cycling
-- Nightlight function with configurable dimming curve
-- Configurable **Auto Brightness Limiter** (per output) for safe operation
+## What works, what doesn't
 
-### Hardware Support
-- **ESP32** (all variants: original, S2, S3, C3)
-- [**Up to 17 LED outputs**](https://kno.wled.ge/features/multi-strip/) on ESP32 using parallel I2S + RMT
-- [Addressable LED support](https://kno.wled.ge/basics/compatible-led-strips/): WS2812B, WS2811, WS2815, SK6812, WS2805, TM1914, APA102, WS2801, LPD8806, and many more
-- RGBW, [RGB+CCT](https://kno.wled.ge/features/cct/) and white-only strips
-- PWM outputs for analog LEDs and dimmers
-- [**Ethernet** support](https://kno.wled.ge/features/ethernet-lan/) for a wide range of boards (QuinLED, LILYGO, Olimex, and more)
-- Filesystem-based config for easy backup and restore of presets and settings
-- Full OTA firmware updates (HTTP + ArduinoOTA), password-protectable
+| Feature | Status |
+| --- | --- |
+| WLED web UI, JSON API, presets, effects, OTA updates | **Yes** (ESP32-S3 WiFi) |
+| Addressable LEDs (WS2812/SK6812/etc.) | **Yes**, on J6-exposed GPIOs |
+| 2.4 GHz WiFi | **Yes** |
+| USB serial console from WLED | **Yes** (ESP32-S3 native USB) |
+| 8 MB flash / dual 2 MB OTA app slots / ~3.9 MB filesystem | **Yes** |
+| On-board 12x8 red LED matrix | **No** - RA4M1 GPIOs |
+| Arduino IDE uploads to the RA4M1 while WLED is installed | **No** - restore first |
+| Arduino `WiFiS3` library / Arduino WiFi | **No** - that is the bridge firmware |
+| Audio-reactive WLED | Not built (no ESP32-S3 I2S pins on J6); can be enabled by advanced users |
+| Bluetooth | Not used by WLED |
 
-### Connectivity & Integrations
-- **WLED app** for [Android](https://play.google.com/store/apps/details?id=ca.cgagnier.wlednativeandroid) and [iOS](https://apps.apple.com/gb/app/wled-native/id6446207239)
-- [JSON](https://kno.wled.ge/interfaces/json-api/) and [HTTP request](https://kno.wled.ge/interfaces/http-api/) APIs
-- **Multi-WiFi** — connect to up to 3 networks with automatic AP fallback
-- **ESP-NOW** wireless sync between devices (no WiFi router required)
-- [**MQTT**](https://kno.wled.ge/interfaces/mqtt/) with Home Assistant discovery
-- [**E1.31, Art-Net**](https://kno.wled.ge/interfaces/e1.31-dmx/), [DDP](https://kno.wled.ge/interfaces/ddp/) and [TPM2.net](https://kno.wled.ge/interfaces/udp-realtime/) for DMX/professional lighting control
-- [UDP realtime sync](https://kno.wled.ge/interfaces/udp-notifier/) across multiple WLED devices
-- Alexa voice control (on/off, brightness, color)
-- [Philips Hue sync](https://kno.wled.ge/interfaces/philips-hue/)
-- [diyHue](https://github.com/diyhue/diyHue) and [Hyperion](https://github.com/hyperion-project/hyperion.ng) integration
-- [Adalight / TPM2](https://kno.wled.ge/interfaces/serial/) (PC ambilight via serial)
-- [Infrared remote control](https://kno.wled.ge/interfaces/infrared/) (24-key RGB, receiver required)
-- Timers and schedules (NTP time sync, full timezone and DST support)
+## Quick start (prebuilt firmware)
 
-### Developer-Friendly
-- **Usermod system** — extend WLED with community or custom modules without modifying core code
-- Large and active [usermod library](https://kno.wled.ge/advanced/community-usermods/) including AudioReactive, temperature sensors, rotary encoders, displays, and much more
-- Well-documented [JSON API](https://kno.wled.ge/interfaces/json-api/)
-- Licensed under the **EUPL v1.2**
+Requirements: Python 3.9+, pip, a USB-C **data** cable, and the UNO R4 WiFi.
 
-## 📲 Quick start guide and documentation
+```bash
+git clone https://github.com/franclaw/wled-uno-r4-wifi.git
+cd wled-uno-r4-wifi
 
-See the [documentation at kno.wled.ge](https://kno.wled.ge)!
+python3 -m pip install -r requirements-flash.txt
+python3 scripts/flash_uno_r4_wifi.py
+```
 
-[Tutorials and getting-started guides](https://kno.wled.ge/basics/tutorials/) to help you get your project running quickly.
+The flasher:
 
-## 🖼️ User interface
+1. Finds the board by USB ID (it will **not** touch unrelated serial devices).
+2. If the original Arduino bridge is running, asks it to reboot into the
+   ESP32-S3 ROM download loader using the same HID request as Arduino's
+   official updater.
+3. Backs up the full 8 MB factory flash to `backups/` the first time.
+4. Writes `firmware/WLED_16.0.1_UNO_R4_WiFi.bin` at `0x0`.
+5. Verifies the flash and resets the board into WLED.
 
-<img src="/images/macbook-pro-space-gray-on-the-wooden-table.jpg" width="50%"><img src="/images/walking-with-iphone-x.jpg" width="50%">
+If the board is already in download mode, or WLED is already installed, the
+script detects that and skips the HID step.
 
-## 💾 Compatible hardware
+### If the automatic download-mode request fails
 
-See the [compatible hardware list](https://kno.wled.ge/basics/compatible-hardware) on the wiki.
+Short **J6 pin 4 (GPIO0 / DOWNLOAD)** to **J6 pin 6 (GND)** with a jumper or
+tweezers, plug in USB-C, then remove the jumper. Then run the flasher again.
 
-## ✌️ Other
+> [!IMPORTANT]
+> **macOS screen-lock gotcha:** on Apple silicon Macs, macOS can block *new*
+> USB accessories while the screen is locked ("Ask for New Accessories" in
+> Privacy & Security). The UNO's ROM loader then appears in `ioreg` but gets no
+> `/dev/cu.usbmodem*` device. Unlock the Mac, click **Allow** if prompted, and
+> re-run the flasher. This project's scripts detect this case and print the same
+> hint. See [docs/FLASHING.md](docs/FLASHING.md#macos-usb-accessory-protection).
 
-Licensed under the [EUPL v1.2](https://raw.githubusercontent.com/wled-dev/WLED/main/LICENSE).  
-Credits to all [contributors](https://kno.wled.ge/about/contributors/)!  
-CORS proxy by [Corsfix](https://corsfix.com/).
+## Verified on hardware
 
-Join the Discord server to discuss everything about WLED!
+Tested on a real Arduino UNO R4 WiFi (ESP32-S3-MINI-1-N8, 8 MB GD flash, USB serial
+`DC:54:75:CC:41:DC`):
 
-<a href="https://discord.gg/QAh7wJHrRM"><img src="https://discordapp.com/api/guilds/473448917040758787/widget.png?style=banner2" width="25%"></a>
+* `scripts/download_mode.py` put the stock Arduino bridge (`2341:1002`) into ROM
+  download mode (`303A:1001`) with the HID `0xAA` request.
+* The full 8 MB factory flash was backed up to `backups/` (SHA-256
+  `18dca33e…26b04`) before anything was written.
+* The merged image was written at `0x0` and verified against the file before
+  the first boot.
+* WLED boots cleanly and stays up (no watchdog resets). One hardware gotcha was
+  found and fixed: a **QIO bootloader header boot-looped** with
+  `rst:0x7 (TG0WDT_SYS_RST)` every ~1.3 s on this board; the image is therefore
+  merged with `--flash_mode dio` (DIO 80 MHz), which boots reliably.
 
-Check out the WLED [Discourse forum](https://wled.discourse.group)!
+## Build from source
 
-If you'd like to reach the original creator privately: [dev.aircoookie@gmail.com](mailto:dev.aircoookie@gmail.com).
+```bash
+python3 -m pip install --user platformio
+./scripts/build.sh
+```
 
-If WLED brightens up your day, you can [send a gift to Aircoookie via PayPal](https://paypal.me/aircoookie).
+`scripts/build.sh` installs the web UI dependencies, builds the UI, runs
+`pio run -e uno_r4_wifi`, and produces:
 
----
+| File | Use |
+| --- | --- |
+| `firmware/WLED_16.0.1_UNO_R4_WiFi.bin` | **USB flashing** (merged image, write at `0x0`) |
+| `firmware/WLED_16.0.1_UNO_R4_WiFi.ota.bin` | **WLED OTA update** (application-only image) |
 
-*Disclaimer:*
+The merged image contains the ESP32-S3 bootloader (`0x0`), partition table
+(`0x8000`), `boot_app0` (`0xe000`), and WLED (`0x10000`). Do not upload the
+merged image through WLED's OTA page; use the `.ota.bin` for that.
 
-If you are prone to photosensitive epilepsy, we recommend you do **not** use this software.  
-If you still want to try, avoid strobe, lightning or noise modes and high effect speed settings.
+## Wiring
 
-As per the EUPL license, no liability is assumed for any damage to you or any other person or equipment.
+The ESP32-S3 is only broken out on the 6-pin **J6 ESP header** (next to the
+USB-C connector). There is **no 5 V or 3.3 V pin on J6** - power the LEDs from
+the Arduino 5 V pin or a separate 5 V supply, and connect the grounds together.
+
+![J6 ESP header pinout](docs/j6-pinout.svg)
+
+| J6 pin | Net | ESP32-S3 GPIO | Recommended use |
+| --- | --- | --- | --- |
+| 1 | `ESP_IO42` | **GPIO42** | **Default LED data output** (clean pin) |
+| 2 | `ESP_IO41` | **GPIO41** | Second clean LED output |
+| 3 | `ESP_TXD0` | GPIO43 (via 0R) | UART0 TX / also wired to RA4M1 SCI9 RX; usable with caveats |
+| 4 | `ESP_DOWNLOAD` | GPIO0 | Boot strap / download mode; **do not hold low at boot** |
+| 5 | `ESP_RXD0` | GPIO44 (via 0R) | UART0 RX / also wired to RA4M1 SCI9 TX; **not recommended** for LEDs |
+| 6 | `GND` | GND | Common ground with the LED power supply |
+
+Minimal single-strip wiring:
+
+```
+UNO R4 WiFi 5V  ──────────────  LED strip +5V
+UNO R4 WiFi GND ──────┬───────  LED strip GND
+J6 pin 6 (GND) ───────┘
+J6 pin 1 (GPIO42) ────[330R]──  LED strip DIN
+```
+
+* Data is **3.3 V logic**. Many WS2812B strips work directly, but a 74AHCT125
+  (or similar) level shifter is recommended for reliable 5 V operation.
+* Add a 330-470 ohm resistor in series with DIN and a 470-1000 uF capacitor
+  across the strip's 5 V/GND near the first LED.
+* For large strips, use a separate 5 V power supply. Do not power hundreds of
+  LEDs from the board's 5 V regulator.
+* Avoid GPIO0 for LED data unless you understand the boot strap: a data line or
+  button that holds GPIO0 low at reset puts the ESP32-S3 into download mode.
+* Avoid GPIO44 as an LED output: the RA4M1's SCI9 TX pin is on the same net and
+  can fight the ESP32-S3.
+
+Full details, including every ESP32-S3 pin and the RA4M1 connections, are in
+[docs/HARDWARE.md](docs/HARDWARE.md).
+
+## First boot
+
+1. WLED starts an access point: **`WLED-AP`**, password **`wled1234`**.
+2. Open **http://4.3.2.1** and configure your WiFi network.
+3. In **Config > LED Preferences**, the defaults are:
+   * LED type: WS2812/SK6812 RGB
+   * Length: 30
+   * Data GPIO: **42** (J6 pin 1)
+4. Change the length/type/pin as needed. GPIO41 is a good second output.
+
+WLED's AP is available even after WiFi is configured (unless you disable it in
+WiFi settings). The board's ESP32-S3 antenna is the one inside the UNO R4 WiFi;
+WiFi range is typical for an ESP32-S3 module.
+
+## Restore the original Arduino firmware
+
+```bash
+python3 scripts/restore_arduino_firmware.py
+```
+
+This downloads Arduino's official `unor4wifi-update-<os>.zip`, extracts the
+`UNOR4-WIFI-S3-*.bin` image, and flashes it at `0x0`. Alternatively, restore the
+8 MB factory dump created during the first flash:
+
+```bash
+python3 scripts/restore_arduino_firmware.py --backup backups/uno_r4_wifi_esp32s3_<serial>.bin
+```
+
+The RA4M1 and any Arduino sketch on it are untouched. After restoring and
+replugging USB-C, the board enumerates as **`UNO WiFi R4 CMSIS-DAP`** and works
+with the Arduino IDE again.
+
+## Repository layout
+
+```
+boards/arduino_uno_r4_wifi.json   Custom PlatformIO board (ESP32-S3-MINI-1-N8)
+platformio.ini                    [env:uno_r4_wifi] + WLED 16.0.1
+pio-scripts/uno_r4_wifi_merge.py  Post-build merged USB image + OTA image
+scripts/flash_uno_r4_wifi.py      Safe flashing, HID download mode, backup, verify
+scripts/download_mode.py          Send the 0xAA HID request only
+scripts/restore_arduino_firmware.py
+scripts/uno_r4_wifi_common.py     Shared USB/port/esptool helpers
+scripts/build.sh                  Web UI + firmware build (same as `make build`)
+requirements-flash.txt            esptool / pyserial / hidapi for the flasher
+Makefile                          make build | flash | check | restore | clean
+firmware/                         Prebuilt merged + OTA images and SHA-256 sums
+docs/HARDWARE.md                  Architecture, complete pin map, electrical notes
+docs/FLASHING.md                  Flashing, download mode, troubleshooting, restore
+docs/j6-pinout.svg                J6 header diagram
+docs/UPSTREAM_WLED_README.md      Original WLED readme, kept for reference
+.github/workflows/                CI: builds and publishes the images
+```
+
+Convenience targets:
+
+```bash
+make build     # build web UI + firmware, produce firmware/*.bin
+make check     # detect the board and confirm it is an ESP32-S3
+make flash     # back up the factory flash and write WLED
+make restore   # put Arduino's USB-bridge firmware back
+```
+
+## Technical notes
+
+* **Target:** WLED `v16.0.1` (upstream commit `29b389d`), ESP32-S3 Arduino core
+  2.0.18 (Tasmota platform 2024.06.00, ESP-IDF 4.4.x).
+* **Board:** `ESP32-S3-MINI-1-N8`, 8 MB flash, 80 MHz **DIO**, **no PSRAM**.
+  DIO (not QIO) is required: with a QIO bootloader header this board reset in a
+  ~1.3 s watchdog loop before the app started. The stock Arduino bootloader
+  also uses DIO.
+* **USB:** native USB-Serial-JTAG (`ARDUINO_USB_MODE=1`,
+  `ARDUINO_USB_CDC_ON_BOOT=1`). No external USB-serial chip is involved.
+* **Partitions:** `tools/WLED_ESP32_8MB.csv` - 2 MB app0 + 2 MB app1 (OTA),
+  ~3.9 MB SPIFFS. Current app size is about 1.19 MB, leaving room for OTA.
+* **Default output:** 30 WS2812 RGB pixels on GPIO42, GRB order, no default
+  button (`BTNPIN=-1`), no relay/IR pins. These are only first-boot defaults;
+  everything is configurable in WLED.
+* **Pin map source:** Arduino UNO R4 WiFi schematic **ABX00087** and the
+  `arduino/uno-r4-wifi-usb-bridge` firmware sources. Details and caveats are in
+  [docs/HARDWARE.md](docs/HARDWARE.md).
+
+## Status and scope
+
+This is a community port, not an official Arduino or WLED product. It targets
+the ESP32-S3 because that is the only MCU on the board that WLED can run on.
+The RA4M1 is intentionally left alone; WLED cannot use the on-board LED matrix
+or the Arduino headers because those belong to the RA4M1.
+
+The ESP32-S3 ROM loader is in mask ROM, so a bad flash cannot permanently brick
+the board. Use the J6 download jumper and reflash, or restore Arduino's
+firmware.
+
+## Credits and license
+
+* [WLED](https://github.com/wled/WLED) by Christian Schwinne and contributors,
+  licensed under the **EUPL-1.2**. This repository is a fork of WLED v16.0.1;
+  the original license and copyright notices are preserved.
+* Arduino UNO R4 WiFi documentation, schematic ABX00087, and the
+  [uno-r4-wifi-usb-bridge](https://github.com/arduino/uno-r4-wifi-usb-bridge)
+  firmware, used to derive the pin map and restore path.
+* Arduino and UNO are trademarks of Arduino SA. This project is not affiliated
+  with or endorsed by Arduino.

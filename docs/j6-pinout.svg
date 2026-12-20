@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" role="img" aria-labelledby="title desc">
+  <title id="title">Arduino UNO R4 WiFi J6 ESP header pinout</title>
+  <desc id="desc">2x3 header: pin 1 GPIO42, pin 2 GPIO41, pin 3 GPIO43 TX, pin 4 GPIO0 download, pin 5 GPIO44 RX, pin 6 ground.</desc>
+
+  <style>
+    .bg { fill: #101418; }
+    .hdr { fill: #1d242c; stroke: #3c4a58; stroke-width: 2; }
+    .pin { fill: #2a333d; stroke: #4d5f70; stroke-width: 1.5; }
+    .pin-gnd { fill: #33302a; stroke: #6b6152; stroke-width: 1.5; }
+    .lbl { fill: #e8eef5; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 14px; font-weight: 600; }
+    .sub { fill: #9fb0c0; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
+    .num { fill: #8fa2b4; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; }
+    .good { fill: #6fcf7f; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; }
+    .warn { fill: #e8b84b; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; }
+    .bad  { fill: #e87b7b; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; }
+    .title { fill: #e8eef5; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 17px; font-weight: 600; }
+    .note { fill: #9fb0c0; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 11px; }
+  </style>
+
+  <rect class="bg" width="760" height="300" rx="10"/>
+  <text class="title" x="24" y="32">UNO R4 WiFi — J6 ESP header (ESP32-S3), 2×3</text>
+
+  <!-- header body -->
+  <rect class="hdr" x="330" y="58" width="100" height="190" rx="8"/>
+
+  <!-- pins -->
+  <rect class="pin" x="344" y="74"  width="30" height="30" rx="4"/>
+  <rect class="pin" x="386" y="74"  width="30" height="30" rx="4"/>
+  <rect class="pin" x="344" y="138" width="30" height="30" rx="4"/>
+  <rect class="pin" x="386" y="138" width="30" height="30" rx="4"/>
+  <rect class="pin" x="344" y="202" width="30" height="30" rx="4"/>
+  <rect class="pin-gnd" x="386" y="202" width="30" height="30" rx="4"/>
+
+  <!-- pin numbers -->
+  <text class="num" x="359" y="94"  text-anchor="middle">1</text>
+  <text class="num" x="401" y="94"  text-anchor="middle">2</text>
+  <text class="num" x="359" y="158" text-anchor="middle">3</text>
+  <text class="num" x="401" y="158" text-anchor="middle">4</text>
+  <text class="num" x="359" y="222" text-anchor="middle">5</text>
+  <text class="num" x="401" y="222" text-anchor="middle">6</text>
+
+  <!-- leaders -->
+  <g stroke="#3c4a58" stroke-width="1.5">
+    <line x1="344" y1="89"  x2="300" y2="89"/>
+    <line x1="344" y1="153" x2="300" y2="153"/>
+    <line x1="344" y1="217" x2="300" y2="217"/>
+    <line x1="416" y1="89"  x2="460" y2="89"/>
+    <line x1="416" y1="153" x2="460" y2="153"/>
+    <line x1="416" y1="217" x2="460" y2="217"/>
+  </g>
+
+  <!-- left column labels (pins 1,3,5) -->
+  <g text-anchor="end">
+    <text class="lbl" x="292" y="84">GPIO42</text>
+    <text class="sub" x="292" y="99">LED data out (clean)</text>
+    <text class="good" x="292" y="113">DEFAULT OUTPUT</text>
+
+    <text class="lbl" x="292" y="148">GPIO43 / U0TXD</text>
+    <text class="sub" x="292" y="163">UART0 TX, also RA4M1 SCI9 RX</text>
+    <text class="warn" x="292" y="177">CAUTION</text>
+
+    <text class="lbl" x="292" y="212">GPIO44 / U0RXD</text>
+    <text class="sub" x="292" y="227">UART0 RX, RA4M1 SCI9 TX drives it</text>
+    <text class="bad" x="292" y="241">AVOID</text>
+  </g>
+
+  <!-- right column labels (pins 2,4,6) -->
+  <g>
+    <text class="lbl" x="468" y="84">GPIO41</text>
+    <text class="sub" x="468" y="99">second LED output (clean)</text>
+    <text class="good" x="468" y="113">USE</text>
+
+    <text class="lbl" x="468" y="148">GPIO0 / DOWNLOAD</text>
+    <text class="sub" x="468" y="163">strap: low at reset = ROM download</text>
+    <text class="bad" x="468" y="177">BOOT PIN</text>
+
+    <text class="lbl" x="468" y="212">GND</text>
+    <text class="sub" x="468" y="227">common ground with LED supply</text>
+  </g>
+
+  <text class="note" x="24" y="278">J6 carries no 3V3 or 5V pin. Logic is 3.3 V — use a level shifter for 5 V strips.</text>
+</svg>
