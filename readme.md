@@ -69,7 +69,7 @@ real RA4M1 sketch that is built with `arduino-cli`.
                                         on-board 12x8 LED matrix
 ```
 
-* **WLED bus type `UNO R4 12x8 Matrix` (id 96, tag `MU`)**: 96 logical pixels
+* **WLED bus type `UNO R4 12x8 Matrix (red)` (id 96, tag `MU`)**: 96 logical pixels
   in a 12x8 panel at the start of the strip. `show()` converts each pixel to a
   monochrome brightness byte (`max(R,G,B)` after WLED gamma and bus brightness)
   and sends a fixed 99-byte frame over UART1 at 500000 baud:
@@ -93,6 +93,17 @@ real RA4M1 sketch that is built with `arduino-cli`.
 * **What it is not**: the matrix is monochrome (one brightness per pixel). RGB
   colors are reduced to their brightest channel, so hue differences disappear
   and only intensity, timing and patterns remain.
+* **Monochrome awareness / 1-colour LEDs**: WLED itself models LED outputs as
+  RGB, RGBW, CCT or single-channel white; it has no dedicated red-only bus
+  type. The matrix bus therefore stays RGB-capable internally so 2D palettes
+  and effects still work, but segments that cover only the matrix are tagged
+  with a monochrome capability bit (`SEG_CAPABILITY_MONO`, `lc` bit `0x10`).
+  The main UI responds by hiding hue/saturation/picker/RGB/hex controls,
+  showing red brightness swatches and a Value/brightness slider, and the LED
+  type is listed as `UNO R4 12x8 Matrix (red)`. In the `/json/state` API,
+  segment 0 reports `lc: 17` (`0x01 | 0x10`); the trailing WS2812 segment
+  reports `lc: 1`. Palettes remain available because effects still generate
+  RGB and the RA4M1 maps each pixel to its brightest channel (red brightness).
 
 The full protocol and timing notes are in [docs/HARDWARE.md](docs/HARDWARE.md#on-board-12x8-matrix-bridge).
 
@@ -227,7 +238,7 @@ A fresh flash (or `--erase`) generates this configuration:
 
 | Bus | WLED type | LEDs | Pins | Segment |
 | --- | --- | --- | --- | --- |
-| 0 | `UNO R4 12x8 Matrix` (id 96, `MU`) | 96 | TX GPIO43 -> RA4M1 RX, RX GPIO44 <- RA4M1 TX | 0: 2D 12x8 panel |
+| 0 | `UNO R4 12x8 Matrix (red)` (id 96, `MU`) | 96 | TX GPIO43 -> RA4M1 RX, RX GPIO44 <- RA4M1 TX | 0: 2D 12x8 panel |
 | 1 | WS2812/SK6812 RGB | 30 | GPIO42 (J6 pin 1) | 1: 1D 30 LEDs |
 
 Auto segments are enabled, so the matrix and the trailing strip each get their
@@ -302,7 +313,7 @@ settings.)
 2. If `Duvspot` is not reachable, WLED opens its fallback access point
    **`WLED-AP`** (password `wled1234`) at **http://4.3.2.1** after about 12 s.
 3. In **Config > LED Preferences**, the defaults are:
-   * Bus 0: LED type `UNO R4 12x8 Matrix`, 96 LEDs, TX `43`, RX `44`
+   * Bus 0: LED type `UNO R4 12x8 Matrix (red)`, 96 LEDs, TX `43`, RX `44`
    * Bus 1: LED type `WS2812/SK6812 RGB`, 30 LEDs, data GPIO **42**
    * Auto segments enabled (matrix segment 0, strip segment 1)
 4. The default effect (solid orange at master brightness 128) should make the
@@ -406,7 +417,7 @@ make restore   # put Arduino's USB-bridge firmware back
   `ARDUINO_USB_CDC_ON_BOOT=1`). No external USB-serial chip is involved.
 * **Partitions:** `tools/WLED_ESP32_8MB.csv` - 2 MB app0 + 2 MB app1 (OTA),
   ~3.9 MB SPIFFS. Current app size is about 1.20 MB, leaving room for OTA.
-* **Default outputs:** `UNO R4 12x8 Matrix` on the RA4M1 UART link (GPIO43 TX,
+* **Default outputs:** `UNO R4 12x8 Matrix (red)` on the RA4M1 UART link (GPIO43 TX,
   GPIO44 RX; type 96) and 30 WS2812 RGB pixels on GPIO42, auto segments on, no
   default button (`BTNPIN=-1`), no relay/IR pins. These are only first-boot
   defaults; everything is configurable in WLED.

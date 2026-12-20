@@ -155,6 +155,7 @@ class Bus {
     inline  bool     isOnOff() const                            { return isOnOff(_type); }
     inline  bool     isPWM() const                              { return isPWM(_type); }
     inline  bool     isVirtual() const                          { return isVirtual(_type); }
+    inline  bool     isMonochrome() const                       { return isMonochrome(_type); }
     inline  bool     is16bit() const                            { return is16bit(_type); }
     virtual bool     isPlaceholder() const                      { return false; }
     inline  bool     mustRefresh() const                        { return mustRefresh(_type); }
@@ -196,6 +197,7 @@ class Bus {
     static constexpr bool  isVirtual(uint8_t type)    { return (type >= TYPE_VIRTUAL_MIN && type <= TYPE_VIRTUAL_MAX); }
     static constexpr bool  isHub75(uint8_t type)      { return (type >= TYPE_HUB75MATRIX_MIN && type <= TYPE_HUB75MATRIX_MAX); }
     static constexpr bool  isUnoR4Matrix(uint8_t type){ return type == TYPE_UNO_R4_MATRIX; }
+    static constexpr bool  isMonochrome(uint8_t type) { return isUnoR4Matrix(type); } // single-colour (red) matrix; RGB values are mapped to brightness
     static constexpr bool  is16bit(uint8_t type)      { return type == TYPE_UCS8903 || type == TYPE_UCS8904 || type == TYPE_SM16825; }
     static constexpr bool  mustRefresh(uint8_t type)  { return type == TYPE_TM1814; }
     static constexpr int   numPWMPins(uint8_t type)   { return (type - 40); }

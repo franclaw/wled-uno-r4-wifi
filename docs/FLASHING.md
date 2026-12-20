@@ -266,7 +266,7 @@ If `Duvspot` cannot be reached, WLED falls back to its access point after about
 
 The default outputs are:
 
-* Bus 0: `UNO R4 12x8 Matrix` (type 96), 96 LEDs, TX GPIO43 -> RA4M1 RX,
+* Bus 0: `UNO R4 12x8 Matrix (red)` (type 96), 96 LEDs, TX GPIO43 -> RA4M1 RX,
   RX GPIO44 <- RA4M1 TX
 * Bus 1: 30 WS2812 RGB pixels on **GPIO42** (J6 pin 1)
 * Auto segments enabled: segment 0 is the 2D 12x8 matrix, segment 1 is the
@@ -410,8 +410,8 @@ by USB VID/PID, but you can also pass `--port COMx`.
 | Flash succeeds but the board cannot be found on the LAN | Wait 10-15 s for the WiFi join; `Duvspot` must be a 2.4 GHz network reachable by the ESP32-S3. Try the board's configured mDNS name (`wled-<last6mac>.local` by default, or a custom name such as `unor4.local`) or its DHCP IP. If it cannot connect, WLED opens `WLED-AP` (password `wled1234`, `http://4.3.2.1`). Check `/json/cfg` `nw.ins` and the `CLIENT_SSID`/`CLIENT_PASS` build flags. |
 | Serial shows `ESP-ROM ... rst:0x7 (TG0WDT_SYS_RST)` repeating every ~1.3 s | The bootloader image header is QIO; this board needs **DIO**. Flash the merged image built by `pio-scripts/uno_r4_wifi_merge.py` (it re-merges with `--flash_mode dio`), not `bootloader.bin` directly. |
 | On-board 12x8 matrix still shows the factory animation | The RA4M1 still runs its factory sketch. Install `arduino/uno_r4_matrix_bridge` with `scripts/install_uno_r4_matrix.py`. |
-| Matrix stays dark in WLED | Check that bus 0 exists with type `UNO R4 12x8 Matrix` (id 96), 96 LEDs, TX GPIO43, RX GPIO44. If you upgraded from the earlier WLED build without the matrix bus, flash once with `--erase` (or reset WLED settings) to load the default buses. |
-| Matrix bus shows as invalid / LED count wrong | Use exactly 96 LEDs for `UNO R4 12x8 Matrix`; the RA4M1 frame always carries 96 bytes. |
+| Matrix stays dark in WLED | Check that bus 0 exists with type `UNO R4 12x8 Matrix (red)` (id 96), 96 LEDs, TX GPIO43, RX GPIO44. If you upgraded from the earlier WLED build without the matrix bus, flash once with `--erase` (or reset WLED settings) to load the default buses. |
+| Matrix bus shows as invalid / LED count wrong | Use exactly 96 LEDs for `UNO R4 12x8 Matrix (red)`; the RA4M1 frame always carries 96 bytes. |
 | `arduino-cli` compile/upload fails | Install the core: `arduino-cli core update-index && arduino-cli core install arduino:renesas_uno@1.6.0`. The upload must go to the **bridge** port (`2341:1002`), not the ESP32-S3 port while WLED is running; `install_uno_r4_matrix.py` handles the bridge restore. |
 | Arduino IDE cannot upload to the RA4M1 after flashing WLED | Expected: the ESP32-S3 USB bridge is replaced. Run the restore script; the RA4M1 bootloader is then reachable through the bridge. |
 | WLED OTA upload fails | Use the `.ota.bin`, not the merged `.bin`. |

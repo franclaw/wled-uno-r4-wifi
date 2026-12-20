@@ -146,8 +146,8 @@ the supported wiring.
 ### GPIO43 / GPIO44 caveats
 
 GPIO43 and GPIO44 are UART0 and are also the ESP32-S3 <-> RA4M1 SCI9 link. In
-the default WLED configuration they are assigned to the **UNO R4 12x8 Matrix**
-bus (bus 0, type 96) as UART1 TX/RX at 500000 baud:
+the default WLED configuration they are assigned to the **UNO R4 12x8 Matrix
+(red)** bus (bus 0, type 96) as UART1 TX/RX at 500000 baud:
 
 * GPIO43 (`ESP_TXD0`) is an ESP32-S3 **output** and the RA4M1's
   `P110_SCI9_RXD` input. WLED drives it as UART1 TX to the matrix bridge. If
@@ -216,6 +216,14 @@ WLED's `BusUnoR4Matrix` sends one frame per `show()` (~42 fps) over UART1
 * WLED computes each byte as the brightest RGB channel after gamma correction
   and applies the bus brightness with the same `color_fade(..., video=true)`
   math used by digital buses. The matrix itself is monochrome.
+* WLED has no red-only bus type: it models outputs as RGB, RGBW, CCT or
+  single-channel white. The matrix bus therefore remains RGB-capable for 2D
+  effects/palettes, but `Bus::isMonochrome()` is true for type 96 and
+  `Segment::refreshLightCapabilities()` sets `SEG_CAPABILITY_MONO` (`0x10`) on
+  segments that only cover monochrome buses. The main UI uses that bit to hide
+  hue/saturation/picker/RGB/hex controls, display red brightness swatches and
+  keep the Value/brightness slider; `/json/state` reports `lc: 17` for the
+  matrix segment (`0x01 | 0x10`) and `lc: 1` for the RGB strip segment.
 * The RA4M1 parser is a small state machine: `A5`, `5A`, 96 bytes, checksum;
   it resynchronises on the checksum byte if it is `A5`. A stalled partial frame
   is dropped after 20 ms. If no valid frame arrives for 800 ms the matrix is

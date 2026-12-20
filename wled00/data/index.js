@@ -1,7 +1,7 @@
 //page js
 var loc = false, locip, locproto = "http:";
 var isOn = false, nlA = false, isLv = false, isInfo = false, isNodes = false, syncSend = false/*, syncTglRecv = true*/;
-var hasWhite = false, hasRGB = false, hasCCT = false, has2D = false;
+var hasWhite = false, hasRGB = false, hasCCT = false, has2D = false, isMono = false;
 var nlDur = 60, nlTar = 0;
 var nlMode = false;
 var segLmax = 0; // size (in pixels) of largest selected segment
@@ -85,6 +85,13 @@ function setCSL(cs)
 {
 	let w = cs.dataset.w ? parseInt(cs.dataset.w) : 0;
 	let hasShadow = getComputedStyle(cs).textShadow !== "none";
+	if (isMono) {
+		// monochrome (single-colour) LEDs: show the resulting brightness as a red shade
+		let v = Math.max(parseInt(cs.dataset.r) || 0, parseInt(cs.dataset.g) || 0, parseInt(cs.dataset.b) || 0);
+		cs.style.background = `rgb(${v},0,0)`;
+		if (!hasShadow) cs.style.color = v > 127 ? "#000":"#fff";
+		return;
+	}
 	if (hasRGB && !isRgbBlack(cs.dataset)) {
 		if (!hasShadow) cs.style.color = rgbBri(cs.dataset) > 127 ? "#000":"#fff"; // if text has no CSS "shadow"
 		cs.style.background = (hasWhite && w > 0) ? `linear-gradient(180deg, ${rgbStr(cs.dataset)} 30%, rgb(${w},${w},${w}))` : rgbStr(cs.dataset);
@@ -1311,14 +1318,14 @@ function updateUI()
 	var ccfg = cfg.comp.colors;
 	gId('wwrap').style.display   = (hasWhite) ? "block":"none";               // white channel
 	gId('wbal').style.display    = (hasCCT) ? "block":"none";                 // white balance
-	gId('hexw').style.display    = (ccfg.hex) ? "block":"none";               // HEX input
-	gId('picker').style.display  = (hasRGB && ccfg.picker) ? "block":"none";  // color picker wheel
-	gId('hwrap').style.display   = (hasRGB && !ccfg.picker) ? "block":"none"; // hue slider
-	gId('swrap').style.display   = (hasRGB && !ccfg.picker) ? "block":"none"; // saturation slider
+	gId('hexw').style.display    = (ccfg.hex && !isMono) ? "block":"none";    // HEX input
+	gId('picker').style.display  = (hasRGB && !isMono && ccfg.picker) ? "block":"none";  // color picker wheel
+	gId('hwrap').style.display   = (hasRGB && !isMono && !ccfg.picker) ? "block":"none"; // hue slider
+	gId('swrap').style.display   = (hasRGB && !isMono && !ccfg.picker) ? "block":"none"; // saturation slider
 	gId('vwrap').style.display   = (hasRGB) ? "block":"none";                 // brightness (value) slider
-	gId('kwrap').style.display   = (hasRGB && !hasCCT) ? "block":"none";      // Kelvin slider
-	gId('rgbwrap').style.display = (hasRGB && ccfg.rgb) ? "block":"none";     // RGB sliders
-	gId('qcs-w').style.display   = (hasRGB && ccfg.quick) ? "block":"none";   // quick selection
+	gId('kwrap').style.display   = (hasRGB && !hasCCT && !isMono) ? "block":"none";      // Kelvin slider
+	gId('rgbwrap').style.display = (hasRGB && !isMono && ccfg.rgb) ? "block":"none";     // RGB sliders
+	gId('qcs-w').style.display   = (hasRGB && !isMono && ccfg.quick) ? "block":"none";   // quick selection
 	//gId('csl').style.display     = (hasRGB || hasWhite) ? "block":"none";     // color selectors (hide for On/Off bus)
 	//gId('palw').style.display    = (hasRGB) ? "inline-block":"none";          // palettes are shown/hidden in setEffectParameters()
 
@@ -1485,9 +1492,10 @@ function readState(s,command=false)
 	else gId('bsp').classList.remove('hide')
 
 	populateSegments(s);
-	hasRGB = hasWhite = hasCCT = has2D = false;
+	hasRGB = hasWhite = hasCCT = has2D = isMono = false;
 	segLmax = 0; // reset max selected segment length
 	let i = {};
+	let monoOnly = false, rgbColor = false;
 	// determine light capabilities from selected segments
 	for (let seg of (s.seg||[])) {
 		let w  = (seg.stop - seg.start);
@@ -1500,6 +1508,7 @@ function readState(s,command=false)
 			hasWhite |= !!(lc & 0x02);
 			hasCCT   |= !!(lc & 0x04);
 			has2D    |= w > 1 && h > 1;
+			if (lc & 0x01) { if (lc & 0x10) monoOnly = true; else rgbColor = true; }
 		} else if (isEmpty(i) && seg.id == s.mainseg) i = seg; // assign mainseg if no segments are selected
 	}
 	if (isEmpty(i)) {
@@ -1512,7 +1521,9 @@ function readState(s,command=false)
 		hasWhite |= !!(i.lc & 0x02);
 		hasCCT   |= !!(i.lc & 0x04);
 		has2D    |= (i.stop - i.start) > 1 && (i.stopY ? (i.stopY - i.startY) : 1) > 1;
+		if (i.lc & 0x01) { if (i.lc & 0x10) monoOnly = true; else rgbColor = true; }
 	}
+	isMono = monoOnly && !rgbColor;
 
 	var cd = gId('csl').querySelectorAll("button");
 	for (let e = cd.length-1; e >= 0; e--) {
@@ -2685,7 +2696,7 @@ function updatePSliders() {
 	gId("sliderS").nextElementSibling.style.backgroundImage = 'linear-gradient(90deg, #aaa -15%, rgb('+c.r+','+c.g+','+c.b+'))';
 
 	c = iro.Color.hsvToRgb({"h":h,"s":s,"v":100});
-	gId('sliderV').nextElementSibling.style.backgroundImage = 'linear-gradient(90deg, #000 -15%, rgb('+c.r+','+c.g+','+c.b+'))';
+	gId('sliderV').nextElementSibling.style.backgroundImage = isMono ? 'linear-gradient(90deg, #000 -15%, rgb(255,0,0))' : 'linear-gradient(90deg, #000 -15%, rgb('+c.r+','+c.g+','+c.b+'))';
 
 	// update Kelvin slider
 	gId('sliderK').value = cpick.color.kelvin;

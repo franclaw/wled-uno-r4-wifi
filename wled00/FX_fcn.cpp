@@ -1033,6 +1033,8 @@ void Segment::refreshLightCapabilities() const {
   }
 
   // we must traverse each pixel in segment to determine its capabilities (as pixel may be mapped)
+  bool anyPixel = false;
+  bool allMonochrome = true;
   for (unsigned y = startY; y < stopY; y++) for (unsigned x = start; x < stop; x++) {
     unsigned index = x + Segment::maxWidth * y;
     index = strip.getMappedPixelIndex(index); // convert logical address to physical
@@ -1041,6 +1043,8 @@ void Segment::refreshLightCapabilities() const {
       const Bus *bus = BusManager::getBus(b);
       if (!bus || !bus->isOk()) break;
       if (bus->containsPixel(index)) {
+        anyPixel = true;
+        if (!bus->isMonochrome()) allMonochrome = false;
         if (bus->hasRGB() || (strip.cctFromRgb && bus->hasCCT())) capabilities |= SEG_CAPABILITY_RGB;
         if (!strip.cctFromRgb && bus->hasCCT())                   capabilities |= SEG_CAPABILITY_CCT;
         if (strip.correctWB && (bus->hasRGB() || bus->hasCCT()))  capabilities |= SEG_CAPABILITY_CCT; //white balance correction (CCT slider)
@@ -1056,6 +1060,8 @@ void Segment::refreshLightCapabilities() const {
       }
     }
   }
+  // all pixels on monochrome buses: UI can hide hue/saturation controls (RGB values are still used for effects)
+  if (anyPixel && allMonochrome) capabilities |= SEG_CAPABILITY_MONO;
   _capabilities = capabilities;
 }
 

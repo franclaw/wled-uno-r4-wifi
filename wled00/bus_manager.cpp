@@ -496,7 +496,7 @@ void BusUnoR4Matrix::cleanup() {
 
 std::vector<LEDType> BusUnoR4Matrix::getLEDTypes() {
   return {
-    {TYPE_UNO_R4_MATRIX, "MU", PSTR("UNO R4 12x8 Matrix")},
+    {TYPE_UNO_R4_MATRIX, "MU", PSTR("UNO R4 12x8 Matrix (red)")},
   };
 }
 
