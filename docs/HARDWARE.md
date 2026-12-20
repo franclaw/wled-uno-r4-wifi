@@ -224,16 +224,28 @@ WLED's `BusUnoR4Matrix` sends one frame per `show()` (~42 fps) over UART1
 
 ### RA4M1 scan and grayscale
 
-* `FspTimer` periodic interrupt at 10 kHz: one LED slot every 100 us, 96 slots
-  per scan = 9.6 ms per full refresh (~104 Hz per LED; the measured tick rate
-  on the board was about 10.5 kHz).
+The matrix is charlieplexed, so only one LED can be driven at a time; each LED
+is visited once per scan and its brightness comes from pulse timing/dithering.
+The scan rate therefore has to be high enough that the pulses are above the
+flicker-fusion frequency.
+
+* `FspTimer` periodic interrupt at 100 kHz: one LED slot every 10 us, 96 slots
+  per scan = 0.96 ms per full refresh (~1040 Hz per LED; the measured tick rate
+  on the board was about 98,300 Hz, with UART frames still arriving at 43 fps
+  and 0 checksum errors).
 * Each slot calls `turnLed(i, on)`. The library's `turnLed()` masks the matrix
   pins on ports 0/2 and, when on, configures the selected anode/cathode pins as
   high/low outputs. When off it leaves the matrix un-driven.
-* Sigma-delta dithering: each LED has a 16-bit accumulator. On each slot
+* Sigma-delta dithering: each LED has a 16-bit accumulator. On each scan
   `acc += brightness`; if `acc >= 255`, `acc -= 255` and the LED is turned on.
   Over 255 scans this produces the exact average brightness `b/255` using only
-  the 1-bit LED drive.
+  the 1-bit LED drive. Accumulators are initialised with evenly spread phase
+  offsets (`i * 255 / 96`) so a uniform solid color does not switch the whole
+  matrix on and off in lockstep.
+* With the 1 kHz scan, a mid-brightness pixel (e.g. 127/255) toggles around
+  500 Hz instead of ~50 Hz; the earlier 10 kHz / 104 Hz scan with in-phase
+  accumulators produced visible flicker on a solid color and was replaced by
+  this 10x faster scan.
 * The sketch uses `Serial` (SCI9, P109 TX / P110 RX). It never touches USB:
   the RA4M1's USB peripheral is not started, so the USB mux stays on the
   ESP32-S3.

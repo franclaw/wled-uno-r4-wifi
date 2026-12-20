@@ -15,9 +15,10 @@
  *            top-left is pixel 0)
  *   checksum (0xA5 + 0x5A + sum(b[i])) & 0xFF
  *
- * The matrix is multiplexed at 10 kHz (one LED per 100 us tick, full scan
- * 9.6 ms ~= 104 Hz). Each LED is sigma-delta dithered across frames so the
- * 8-bit brightness values are reproduced without visible flicker.
+ * The matrix is multiplexed at 100 kHz (one LED per 10 us tick, full scan
+ * 0.96 ms ~= 1040 Hz). Each LED is sigma-delta dithered across scans with a
+ * per-LED phase offset, so the 8-bit brightness values are reproduced without
+ * visible flicker (mid-brightness pixels toggle around 500 Hz, not 50 Hz).
  *
  * If no valid frame arrives for FRAME_TIMEOUT_MS the matrix is blanked.
  * There is no USB on this side: the sketch is uploaded through the stock
@@ -34,7 +35,7 @@
 #define MATRIX_BAUD         500000UL
 #define FRAME_TIMEOUT_MS    800UL
 #define PARTIAL_TIMEOUT_MS  20UL
-#define TICK_FREQ_HZ        10000.0f   // 100 us per LED slot
+#define TICK_FREQ_HZ        100000.0f  // 10 us per LED slot
 
 static const uint8_t FRAME_HEADER_0 = 0xA5;
 static const uint8_t FRAME_HEADER_1 = 0x5A;
@@ -67,8 +68,6 @@ static void matrixISR(timer_callback_args_t *arg) {
       on = true;
     }
     ditherAcc[i] = acc;
-  } else {
-    ditherAcc[i] = 0;
   }
   turnLed(i, on);
   isrLedIndex = (i + 1) % MATRIX_LEDS;
@@ -126,7 +125,9 @@ static void blankMatrix() {
 
 void setup() {
   blankMatrix();
-  for (uint8_t i = 0; i < MATRIX_LEDS; i++) ditherAcc[i] = 0;
+  // Spread dither phases across the 96 LEDs so a uniform solid color does not
+  // switch the whole matrix on and off in lockstep.
+  for (uint8_t i = 0; i < MATRIX_LEDS; i++) ditherAcc[i] = (uint16_t)i * 255u / MATRIX_LEDS;
 
   // Serial is SCI9 on P109 (TX, pin 22) / P110 (RX, pin 23) - the ESP32-S3 link.
   Serial.begin(MATRIX_BAUD);

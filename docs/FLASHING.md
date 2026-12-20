@@ -251,10 +251,11 @@ factory-firmware backup made by this project.
 With the compile-time defaults in `platformio.ini`, a fresh WLED boot joins
 the **`Duvspot`** WiFi network (the password is `CLIENT_PASS` in
 `platformio.ini`; this repository's prebuilt firmware is built with those
-credentials). The board is then reachable by mDNS at
-**<http://wled-cc41dc.local>** on this board (the name is
-`wled-<last 6 hex of the ESP32-S3 MAC>`, MAC `DC:54:75:CC:41:DC`), or at the
-DHCP address your router assigns.
+credentials). The board is then reachable by mDNS or at the DHCP address your
+router assigns. WLED's default mDNS name is `wled-<last 6 hex of the ESP32-S3
+MAC>` (`wled-cc41dc.local` for this board's MAC `DC:54:75:CC:41:DC`); if you
+set a custom name in WLED (for example `unor4`), use that name instead
+(`http://unor4.local`).
 
 If `Duvspot` cannot be reached, WLED falls back to its access point after about
 12 seconds:
@@ -406,7 +407,7 @@ by USB VID/PID, but you can also pass `--port COMx`.
 | `This chip is ESP32, not ESP32-S3` | You selected an unrelated ESP32 board. Nothing was written. Pick the UNO's port. |
 | `Could not open ... Resource temporarily unavailable` | Another serial monitor/flasher has the port. Close it and retry. |
 | `Failed to connect to ESP32-S3` | Try the J6 jumper, a different cable, or lower `--baud 115200`. |
-| Flash succeeds but the board is not at `wled-cc41dc.local` | Wait 10-15 s for the WiFi join; `Duvspot` must be a 2.4 GHz network reachable by the ESP32-S3. If it cannot connect, WLED opens `WLED-AP` (password `wled1234`, `http://4.3.2.1`). Check `/json/cfg` `nw.ins` and the `CLIENT_SSID`/`CLIENT_PASS` build flags. |
+| Flash succeeds but the board cannot be found on the LAN | Wait 10-15 s for the WiFi join; `Duvspot` must be a 2.4 GHz network reachable by the ESP32-S3. Try the board's configured mDNS name (`wled-<last6mac>.local` by default, or a custom name such as `unor4.local`) or its DHCP IP. If it cannot connect, WLED opens `WLED-AP` (password `wled1234`, `http://4.3.2.1`). Check `/json/cfg` `nw.ins` and the `CLIENT_SSID`/`CLIENT_PASS` build flags. |
 | Serial shows `ESP-ROM ... rst:0x7 (TG0WDT_SYS_RST)` repeating every ~1.3 s | The bootloader image header is QIO; this board needs **DIO**. Flash the merged image built by `pio-scripts/uno_r4_wifi_merge.py` (it re-merges with `--flash_mode dio`), not `bootloader.bin` directly. |
 | On-board 12x8 matrix still shows the factory animation | The RA4M1 still runs its factory sketch. Install `arduino/uno_r4_matrix_bridge` with `scripts/install_uno_r4_matrix.py`. |
 | Matrix stays dark in WLED | Check that bus 0 exists with type `UNO R4 12x8 Matrix` (id 96), 96 LEDs, TX GPIO43, RX GPIO44. If you upgraded from the earlier WLED build without the matrix bus, flash once with `--erase` (or reset WLED settings) to load the default buses. |

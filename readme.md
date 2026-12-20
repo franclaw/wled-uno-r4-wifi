@@ -63,8 +63,8 @@ real RA4M1 sketch that is built with `arduino-cli`.
  │ BusUnoR4Matrix       │                          │
  │ 96 pixels, 8-bit     │   500000 baud, 8N1       ▼
  │ 0xA5 0x5A + 96 bri   │   ~99 bytes / frame   parser + 96-byte frame
- │ + checksum           │                      10 kHz FspTimer ISR
- └──────────────────────┘                          │ 100 us per LED slot
+ │ + checksum           │                     100 kHz FspTimer ISR
+ └──────────────────────┘                          │ 10 us per LED slot
                                                    ▼
                                         on-board 12x8 LED matrix
 ```
@@ -78,11 +78,13 @@ real RA4M1 sketch that is built with `arduino-cli`.
   the wire; WLED sends one per `show()` (~42 fps).
 * **RA4M1 sketch**: receives frames on `Serial` (SCI9, P110 RX / P109 TX),
   checks the header and checksum, and stores 96 brightness values. A periodic
-  `FspTimer` interrupt runs at 10 kHz (one LED per 100 us slot, full scan
-  9.6 ms = ~104 Hz) and drives the charlieplexed matrix using the pin table and
-  `turnLed()` from Arduino's LED_Matrix library. Each LED is sigma-delta
-  dithered across scans, giving 8-bit grayscale from the 1-bit matrix. If no
-  valid frame arrives for 800 ms, the matrix is blanked.
+  `FspTimer` interrupt runs at 100 kHz (one LED per 10 us slot, full scan
+  0.96 ms = ~1040 Hz) and drives the charlieplexed matrix using the pin table
+  and `turnLed()` from Arduino's LED_Matrix library. Each LED is sigma-delta
+  dithered across scans with a per-LED phase offset, giving 8-bit grayscale
+  from the 1-bit matrix: mid-brightness pixels toggle around 500 Hz (not
+  ~50 Hz), so solid colors do not visibly flicker. If no valid frame arrives
+  for 800 ms, the matrix is blanked.
 * **Mapping**: WLED's single-panel 12x8 default (`x=0,y=0,w=12,h=8`, not
   vertical/reversed/serpentine) maps logical pixel `y*12+x` to physical LED
   `y*12+x`, which is exactly what the Arduino LED_Matrix reference calls pixel
@@ -196,14 +198,16 @@ Tested on a real Arduino UNO R4 WiFi (ESP32-S3-MINI-1-N8, 8 MB GD flash, USB ser
 * The full matrix path was checked on the board with a temporary telemetry
   build of the bridge sketch (the same code without the telemetry `Serial.print`
   statements that ships in `arduino/uno_r4_matrix_bridge`):
-  * WLED sent ~45 frames/s at 42 fps target; the RA4M1 received 280 frames in
-    6.18 s with **0 checksum errors**.
+  * WLED sent ~43 frames/s at 42 fps target; the RA4M1 received 261 frames in
+    6.1 s with **0 checksum errors** while the timer ran at ~98,300 ticks/s
+    (100 kHz nominal, one LED per 10 us slot, ~1040 Hz matrix refresh).
   * At WLED master brightness 128 and 255, every one of the 96 received
     brightness bytes was 127 and 255 respectively (matching WLED's fade math).
   * A DDP realtime pattern with white pixels at indexes `[0, 95]`, `[47]` and
-    `[1, 12, 13, 94]` gave brightness sums of `2*255`, `1*255` and `4*255` at
-    the expected indexes, confirming per-pixel delivery and the 1:1 mapping.
-  * The 10 kHz timer interrupt ran continuously alongside UART reception; the
+    `[1, 12, 13, 94]` gave brightness sums of `2*127`, `1*127` and `4*127` at
+    the expected indexes (master brightness 128), confirming per-pixel delivery
+    and the 1:1 mapping.
+  * The 100 kHz timer interrupt ran continuously alongside UART reception; the
     LED pin table and `turnLed()` are taken directly from Arduino's LED_Matrix
     library.
 * `scripts/restore_arduino_firmware.py` → `arduino-cli upload` of the RA4M1
@@ -214,9 +218,8 @@ Tested on a real Arduino UNO R4 WiFi (ESP32-S3-MINI-1-N8, 8 MB GD flash, USB ser
 * After a fresh flash with the final firmware, WLED reports 126 LEDs, a 12x8
   matrix, two auto segments (matrix + 30-LED strip) and 43 fps. With the
   compile-time WiFi defaults in `platformio.ini`, the board joined `Duvspot`
-  and answered at `http://wled-cc41dc.local` (mDNS name derived from its MAC
-  `dc5475cc41dc`); `/json/cfg` showed `nw.ins[0].ssid = "Duvspot"` and the two
-  default buses.
+  and answered on the LAN; `/json/cfg` showed `nw.ins[0].ssid = "Duvspot"` and
+  the two default buses.
 
 ## Default configuration
 
@@ -292,9 +295,10 @@ network. (The rest of the scripts never touch the host computer's WiFi
 settings.)
 
 1. On a fresh flash, WLED joins **`Duvspot`** automatically. Find it on your
-   LAN at **http://wled-cc41dc.local** (mDNS name `wled-<last 6 hex of MAC>`;
-   this board's MAC is `DC:54:75:CC:41:DC`), or use the IP address your DHCP
-   server assigned.
+   LAN at its mDNS name or the IP address your DHCP server assigned. WLED's
+   default mDNS name is `wled-<last 6 hex of MAC>` (`wled-cc41dc.local` for
+   this board's MAC `DC:54:75:CC:41:DC`), unless you set a custom name in WLED
+   (for example `unor4.local`).
 2. If `Duvspot` is not reachable, WLED opens its fallback access point
    **`WLED-AP`** (password `wled1234`) at **http://4.3.2.1** after about 12 s.
 3. In **Config > LED Preferences**, the defaults are:
@@ -413,9 +417,10 @@ make restore   # put Arduino's USB-bridge firmware back
   offsets so the matrix (0-95) and strip (96-125) do not overlap.
 * **RA4M1 sketch:** `arduino/uno_r4_matrix_bridge/uno_r4_matrix_bridge.ino`,
   built for `arduino:renesas_uno:unor4wifi` (core 1.6.0). It uses SCI9
-  (`Serial`, P109 TX / P110 RX), a 10 kHz `FspTimer` periodic interrupt and
-  sigma-delta grayscale on the matrix; Arduino's LED_Matrix library supplies
-  the LED pin table and `turnLed()`.
+  (`Serial`, P109 TX / P110 RX), a 100 kHz `FspTimer` periodic interrupt
+  (10 us per LED, ~1040 Hz refresh) and phase-spread sigma-delta grayscale on
+  the matrix; Arduino's LED_Matrix library supplies the LED pin table and
+  `turnLed()`.
 * **Pin map source:** Arduino UNO R4 WiFi schematic **ABX00087** and the
   `arduino/uno-r4-wifi-usb-bridge` firmware sources. Details and caveats are in
   [docs/HARDWARE.md](docs/HARDWARE.md).
